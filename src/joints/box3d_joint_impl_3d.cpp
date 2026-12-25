@@ -24,10 +24,34 @@ Box3DJointImpl3D::Box3DJointImpl3D(
 		local_frame_b(p_local_frame_b),
 		body_a(p_body_a),
 		body_b(p_body_b) {
+	if (body_a != nullptr) {
+		body_a->add_joint(this);
+	}
+	if (body_b != nullptr) {
+		body_b->add_joint(this);
+	}
 }
 
 Box3DJointImpl3D::~Box3DJointImpl3D() {
 	_destroy_joint_id();
+	if (body_a != nullptr) {
+		body_a->remove_joint(this);
+	}
+	if (body_b != nullptr) {
+		body_b->remove_joint(this);
+	}
+}
+
+void Box3DJointImpl3D::remove_body(Box3DBodyImpl3D* p_body) {
+	_destroy_joint_id();
+	p_body->remove_joint(this);
+	if (body_a == p_body) {
+		body_a = nullptr;
+	}
+	if (body_b == p_body) {
+		body_b = nullptr;
+	}
+	endpoints_valid = false;
 }
 
 bool Box3DJointImpl3D::has_joint_id() const {
@@ -76,9 +100,13 @@ void Box3DJointImpl3D::set_local_frame_b(const Transform3D& p_frame) {
 void Box3DJointImpl3D::rebuild() {
 	_destroy_joint_id();
 
-	if (body_a == nullptr || !body_a->has_body_id() || body_a->get_space() == nullptr) {
+	if (!endpoints_valid || body_a == nullptr) {
 		return;
 	}
+	if (!body_a->has_body_id() || body_a->get_space() == nullptr) {
+		return;
+	}
+	// A deferred two-body joint must never pass IDs from different native worlds.
 	if (body_b != nullptr && (!body_b->has_body_id() || body_b->get_space() != body_a->get_space())) {
 		return;
 	}

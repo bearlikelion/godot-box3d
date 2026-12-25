@@ -90,11 +90,20 @@ Godot's joint API exposes parameters Box3D has no equivalent for: the bias, soft
 Changing one from its default logs a warning and is otherwise ignored.
 `solver_priority` is stored but has no effect.
 
-When a `ConeTwistJoint3D` or `Generic6DOFJoint3D` has one of its two nodes left empty, the world takes the place of node A, as it does in Jolt by default.
-Godot Physics puts the world in place of node B, which reverses the joint's limits and motors.
-The other joints need both nodes.
-
 `ConeTwistJoint3D` treats a swing span above 90 degrees as unlimited, because Box3D's cone limit stops there.
+
+## World-anchored joints
+
+Any joint can attach a body to the world by leaving either `Joint3D` body NodePath empty.
+The world takes the place of node A, as it does in Jolt by default.
+Godot Physics puts the world in place of node B, which reverses the joint's limits and motors.
+
+Direct server calls require body A and an empty body B RID; frame B is in world coordinates.
+Construction before space attachment is deferred, and two-body pairs remain deferred while their bodies occupy different spaces.
+
+Joints rebuild when the endpoints share a space.
+Freeing a connected body invalidates the joint until explicitly rebound; it does not silently turn the deleted endpoint into a world anchor.
+Space destruction detaches surviving body and area RIDs before destroying the native world.
 
 ## `Generic6DOFJoint3D` is built from several joints
 

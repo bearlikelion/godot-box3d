@@ -48,6 +48,13 @@ Box3DSpace3D::Box3DSpace3D() {
 }
 
 Box3DSpace3D::~Box3DSpace3D() {
+	// RIDs may outlive their space. Detach fixtures/joints before destroying its world.
+	for (Box3DBodyImpl3D* body : bodies) {
+		body->set_space(nullptr);
+	}
+	for (Box3DAreaImpl3D* area : areas) {
+		area->set_space(nullptr);
+	}
 	if (direct_state != nullptr) {
 		memdelete(direct_state);
 		direct_state = nullptr;
