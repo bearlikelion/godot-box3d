@@ -53,6 +53,21 @@ That case is corrected once per physics step, so a body under steady contact tor
 
 Viewport physics picking honors `CollisionObject3D.input_ray_pickable` for bodies and areas, including changes at runtime. Unpickable objects do not block picking an eligible object behind them. This flag does not filter ordinary scripted `intersect_ray()` queries or change physical collisions.
 
+## Hinge motor impulse budget
+
+`HingeJoint3D.motor/max_impulse` is an angular impulse cap per full Godot physics
+tick. The adapter uses the actual step to convert it to Box3D torque:
+`torque = max_impulse / step_seconds`. The native substeps share this tick budget.
+Tick-rate/time-scale changes and live cap edits do not require re-creating the joint;
+the getter retains the requested impulse. Unchanged native torque limits are not
+rewritten each tick, and the conversion does not wake sleeping bodies.
+
+This changes the previous direct torque mapping: at 60 Hz / time scale 1, a value
+of 1 permits 1 angular impulse per tick (60 Nm), not 1 Nm. Retune scenes that relied
+on the older strength. For constant torque use an impulse of
+`desired_torque * step_seconds`. This does not reproduce GodotPhysics3D's solver
+iteration quirks or promise identical cross-engine trajectories.
+
 ## Physics materials
 
 The adapter supplies Box3D mixing callbacks matching Godot's `PhysicsMaterial`

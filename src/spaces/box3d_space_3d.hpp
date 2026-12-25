@@ -74,6 +74,8 @@ public:
 
 	const PackedVector3Array& get_debug_contacts() const { return debug_contacts; }
 
+	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
+
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then immediately drains every Box3D event array into the pending queues below.
 	void step(float p_step);
@@ -96,6 +98,11 @@ public:
 	AreaOverrides compute_area_overrides(Box3DBodyImpl3D* p_body) const;
 
 private:
+	struct HingeMotorLimit {
+		float impulse = 0.0f;
+		float applied_torque = -1.0f;
+	};
+
 	struct SensorPair {
 		RID area;
 		RID other;
@@ -131,6 +138,8 @@ private:
 
 	void _step_joints(float p_step);
 
+	void _update_hinge_motor_limits(float p_step);
+
 	void _pull_body_events();
 
 	void _pull_sensor_events();
@@ -155,6 +164,7 @@ private:
 	HashSet<Box3DBodyImpl3D*> bodies;
 	HashSet<Box3DAreaImpl3D*> areas;
 	LocalVector<RID> stepped_joints;
+	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	LocalVector<PendingAreaEvent> pending_area_events;
