@@ -16,11 +16,12 @@ b3JointId Box3DHingeJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyId
 	def.base.bodyIdB = p_body_b;
 	def.base.localFrameA = p_local_frame_a;
 	def.base.localFrameB = p_local_frame_b;
+	// Godot measures hinge angles in the opposite direction to Box3D.
 	def.enableLimit = use_limit;
-	def.lowerAngle = (float)limit_lower;
-	def.upperAngle = (float)limit_upper;
+	def.lowerAngle = (float)-limit_upper;
+	def.upperAngle = (float)-limit_lower;
 	def.enableMotor = enable_motor;
-	def.motorSpeed = (float)motor_target_velocity;
+	def.motorSpeed = (float)-motor_target_velocity;
 	def.maxMotorTorque = (float)motor_max_impulse;
 
 	const b3JointId new_joint_id = b3CreateRevoluteJoint(p_world_id, &def);
@@ -121,13 +122,13 @@ void Box3DHingeJointImpl3D::set_flag(Flag p_flag, bool p_enabled) {
 
 void Box3DHingeJointImpl3D::_apply_limit() {
 	if (has_joint_id()) {
-		b3RevoluteJoint_SetLimits(get_joint_id(), (float)limit_lower, (float)limit_upper);
+		b3RevoluteJoint_SetLimits(get_joint_id(), (float)-limit_upper, (float)-limit_lower);
 	}
 }
 
 void Box3DHingeJointImpl3D::_apply_motor() {
 	if (has_joint_id()) {
-		b3RevoluteJoint_SetMotorSpeed(get_joint_id(), (float)motor_target_velocity);
+		b3RevoluteJoint_SetMotorSpeed(get_joint_id(), (float)-motor_target_velocity);
 		b3RevoluteJoint_SetMaxMotorTorque(get_joint_id(), (float)motor_max_impulse);
 	}
 }

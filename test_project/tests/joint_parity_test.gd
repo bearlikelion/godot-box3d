@@ -13,7 +13,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for check: Callable in [_check_pin_swings]:
+	for check: Callable in [_check_pin_swings, _check_hinge_direction]:
 		_start(check)
 	while pending > 0:
 		await physics_frame
@@ -41,6 +41,24 @@ func _check_pin_swings() -> void:
 	_check(lowest < -0.95, "a pinned body swings down freely (%.3f)" % lowest)
 
 
+func _check_hinge_direction() -> void:
+	var hinge: HingeJoint3D = HingeJoint3D.new()
+	var body: RigidBody3D = _attach(hinge)
+	hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
+	hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 1.0)
+	hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 100.0)
+	await _ticks(30)
+	_near(body.angular_velocity.z, -1.0, 0.05, "a positive hinge motor turns the way Godot's does")
+	hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, false)
+	hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+	hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, -0.75)
+	hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, 0.25)
+	await _push(body, Vector3(0, 0, 2))
+	_near(body.rotation.z, 0.75, 0.03, "the lower hinge limit stops counterclockwise rotation")
+	await _push(body, Vector3(0, 0, -2))
+	_near(body.rotation.z, -0.25, 0.03, "the upper hinge limit stops clockwise rotation")
+
+
 func _attach(p_joint: Joint3D, p_offset: Vector3 = Vector3.ZERO) -> RigidBody3D:
 	var body: RigidBody3D = _spawn_body(p_offset)
 	var anchor: StaticBody3D = StaticBody3D.new()
@@ -64,6 +82,21 @@ func _spawn_body(p_offset: Vector3) -> RigidBody3D:
 	body.add_child(collision)
 	root.add_child(body)
 	return body
+
+
+func _push(p_body: RigidBody3D, p_torque: Vector3) -> void:
+	p_body.constant_torque = p_torque
+	await _ticks(90)
+	p_body.constant_torque = Vector3.ZERO
+
+
+func _ticks(p_count: int) -> void:
+	for tick: int in p_count:
+		await physics_frame
+
+
+func _near(p_value: float, p_expected: float, p_tolerance: float, p_message: String) -> void:
+	_check(absf(p_value - p_expected) <= p_tolerance, "%s (%.3f)" % [p_message, p_value])
 
 
 func _check(p_condition: bool, p_message: String) -> void:
