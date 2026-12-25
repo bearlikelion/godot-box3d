@@ -5,10 +5,12 @@
 #include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 
 #include <box3d/id.h>
+#include <box3d/types.h>
 
 using namespace godot;
 
@@ -29,6 +31,9 @@ public:
 	~Box3DSpace3D();
 
 	b3WorldId get_world_id() const { return world_id; }
+
+	// Shapeless static body at the origin, created on first use.
+	b3BodyId get_world_anchor_body();
 
 	RID get_rid() const { return rid; }
 
@@ -60,6 +65,21 @@ public:
 
 	void unregister_area(Box3DAreaImpl3D* p_area) { areas.erase(p_area); }
 
+	bool has_back_faces() const { return back_face_shape_count > 0; }
+
+	void add_back_face_shapes(int32_t p_count) { back_face_shape_count += p_count; }
+
+	void add_stepped_joint(const RID& p_joint);
+
+	// Drops the area's queued events and reports everything it currently overlaps again.
+	void restart_area_events(const Box3DAreaImpl3D& p_area, bool p_areas);
+
+	void set_max_debug_contacts(int32_t p_count) { max_debug_contacts = p_count; }
+
+	const PackedVector3Array& get_debug_contacts() const { return debug_contacts; }
+
+	void set_hinge_motor_impulse(b3JointId p_joint, float p_impulse);
+
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then immediately drains every Box3D event array into the pending queues below.
 	void step(float p_step);
@@ -82,11 +102,24 @@ public:
 	AreaOverrides compute_area_overrides(Box3DBodyImpl3D* p_body) const;
 
 private:
-	struct PendingAreaEvent {
-		Callable callback;
-		PhysicsServer3D::AreaBodyStatus status = PhysicsServer3D::AREA_BODY_ADDED;
-		RID other_rid;
+	struct HingeMotorLimit {
+		float impulse = 0.0f;
+		float applied_torque = -1.0f;
+	};
+
+	struct SensorPair {
+		RID area;
+		RID other;
 		uint64_t other_instance_id = 0;
+		int32_t other_shape = 0;
+		int32_t area_shape = 0;
+		bool other_is_area = false;
+		uint32_t seen_step = 0;
+	};
+
+	struct PendingAreaEvent {
+		SensorPair pair;
+		PhysicsServer3D::AreaBodyStatus status = PhysicsServer3D::AREA_BODY_ADDED;
 	};
 
 	// End events can name shapes that were already destroyed, so pairs are resolved from begin time.
@@ -103,36 +136,52 @@ private:
 		}
 	};
 
-	struct SensorPair {
-		RID area;
-		RID other;
-		uint64_t other_instance_id = 0;
-		bool other_is_area = false;
-	};
-
 	void _call_body_queries();
 
 	void _apply_area_overrides();
+
+	void _step_joints(float p_step);
+
+	void _update_hinge_motor_limits(float p_step);
 
 	void _pull_body_events();
 
 	void _pull_sensor_events();
 
-	void _queue_area_event(
-			const Box3DAreaImpl3D& p_area,
-			const SensorPair& p_pair,
-			PhysicsServer3D::AreaBodyStatus p_status);
+	// Box3D sensors never see mesh or height field shapes, so areas query for those.
+	void _pull_concave_overlaps();
+
+	bool _begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor);
+
+	void _end_overlap(const SensorPairKey& p_key);
+
+	void _call_area_monitors();
+
+	void _collect_debug_contacts();
 
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;
+	b3BodyId world_anchor_body = b3_nullBodyId;
 	Box3DPhysicsDirectSpaceState3D* direct_state = nullptr;
 	Box3DAreaImpl3D* default_area = nullptr;
 
 	HashSet<Box3DBodyImpl3D*> bodies;
 	HashSet<Box3DAreaImpl3D*> areas;
+	LocalVector<RID> stepped_joints;
+	HashMap<uint64_t, HingeMotorLimit> hinge_motor_limits;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	LocalVector<PendingAreaEvent> pending_area_events;
+	LocalVector<SensorPairKey> concave_overlaps;
+	LocalVector<SensorPairKey> previous_concave_overlaps;
+	LocalVector<b3ShapeId> concave_hits;
+	uint32_t step_count = 0;
+	int32_t back_face_shape_count = 0;
+
+	PackedVector3Array debug_contacts;
+	LocalVector<b3ContactData> debug_contact_pairs;
+	int32_t max_debug_contacts = 0;
+	int32_t sub_step_count = 0;
 
 	float last_step = 0.0f;
 	bool active = false;

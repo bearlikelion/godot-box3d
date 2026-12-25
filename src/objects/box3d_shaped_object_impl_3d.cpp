@@ -1,5 +1,7 @@
 #include "box3d_shaped_object_impl_3d.hpp"
 
+#include "../misc/box3d_material.hpp"
+
 #include "../misc/type_conversions.hpp"
 #include "../shapes/box3d_box_shape_impl_3d.hpp"
 #include "../shapes/box3d_capsule_shape_impl_3d.hpp"
@@ -16,6 +18,11 @@
 #include <box3d/collision.h>
 
 namespace {
+
+bool is_concave_shape(b3ShapeId p_shape_id) {
+	const b3ShapeType type = b3Shape_GetType(p_shape_id);
+	return type == b3_meshShape || type == b3_heightShape;
+}
 
 // Builds and attaches a live b3ShapeId for the given shape instance, dispatching by
 // concrete Box3DShapeImpl3D subtype. p_is_sensor marks every shape on an area body as a
@@ -42,20 +49,18 @@ b3ShapeId create_box3d_shape(
 	def.userData = p_user_data;
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
+	def.enableCustomFiltering = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
 	def.enableSensorEvents = p_is_sensor || !is_concave;
 	def.enableContactEvents = !p_is_sensor;
 	def.density = 1.0f;
-	def.baseMaterial = b3DefaultSurfaceMaterial();
-	def.baseMaterial.friction = p_friction;
-	def.baseMaterial.restitution = p_restitution;
+	def.baseMaterial = box3d_surface_material(p_friction, p_restitution);
 
 	const Transform3D& local = p_instance.get_transform();
 
 	switch (type) {
 		case PhysicsServer3D::SHAPE_SEPARATION_RAY:
-			// Separation rays only participate in motion queries. Giving a zero-width
-			// segment a live fixture would make it affect mass and regular contacts.
+			// Query-only: a live fixture would add mass and regular contacts.
 			return b3_nullShapeId;
 
 		case PhysicsServer3D::SHAPE_SPHERE: {
@@ -140,12 +145,20 @@ b3ShapeId create_box3d_shape(
 
 		case PhysicsServer3D::SHAPE_HEIGHTMAP: {
 			auto* height_shape = static_cast<Box3DHeightMapShapeImpl3D*>(shape);
-			const b3HeightFieldData* height_field = height_shape->get_height_field();
-			if (height_field == nullptr) {
+			const b3MeshData* mesh = height_shape->get_mesh();
+			if (mesh == nullptr) {
 				return b3_nullShapeId;
 			}
 			def.invokeContactCreation = true;
-			return b3CreateHeightFieldShape(p_body_id, &def, height_field);
+			if (local.origin == Vector3() && local.basis.is_equal_approx(Basis())) {
+				return b3CreateMeshShape(p_body_id, &def, mesh, b3Vec3{1.0f, 1.0f, 1.0f});
+			}
+			b3MeshData* baked = Box3DConcavePolygonShapeImpl3D::build_mesh(height_shape->get_faces(), local);
+			if (baked == nullptr) {
+				return b3_nullShapeId;
+			}
+			p_instance.set_owned_mesh(baked);
+			return b3CreateMeshShape(p_body_id, &def, baked, b3Vec3{1.0f, 1.0f, 1.0f});
 		}
 
 		case PhysicsServer3D::SHAPE_WORLD_BOUNDARY: {
@@ -241,6 +254,31 @@ void Box3DShapedObjectImpl3D::remove_shape(int32_t p_index) {
 		shapes[i].set_index(i);
 	}
 	_shapes_changed();
+}
+
+void Box3DShapedObjectImpl3D::set_collision_layer(uint32_t p_layer) {
+	if (collision_layer == p_layer) {
+		return;
+	}
+	Box3DObjectImpl3D::set_collision_layer(p_layer);
+	_update_shape_filters();
+}
+
+void Box3DShapedObjectImpl3D::set_collision_mask(uint32_t p_mask) {
+	if (collision_mask == p_mask) {
+		return;
+	}
+	Box3DObjectImpl3D::set_collision_mask(p_mask);
+	_update_shape_filters();
+}
+
+void Box3DShapedObjectImpl3D::_update_shape_filters() {
+	const b3Filter filter = godot_to_b3_filter(collision_layer, collision_mask);
+	for (const auto& instance : shapes) {
+		if (instance.has_shape_id()) {
+			b3Shape_SetFilter(instance.get_shape_id(), filter, true);
+		}
+	}
 }
 
 void Box3DShapedObjectImpl3D::set_shape(int32_t p_index, Box3DShapeImpl3D* p_shape) {
@@ -409,10 +447,18 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	}
 	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), this, _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
+	if (B3_IS_NON_NULL(shape_id) && is_concave_shape(shape_id)) {
+		concave_shape_count++;
+		space->add_back_face_shapes(p_instance.get_shape()->has_back_faces() ? 1 : 0);
+	}
 }
 
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
+		if (is_concave_shape(p_instance.get_shape_id())) {
+			concave_shape_count--;
+			space->add_back_face_shapes(p_instance.get_shape()->has_back_faces() ? -1 : 0);
+		}
 		b3DestroyShape(p_instance.get_shape_id(), true);
 		p_instance.set_shape_id(b3_nullShapeId);
 	}

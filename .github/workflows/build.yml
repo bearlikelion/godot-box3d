@@ -56,7 +56,7 @@ jobs:
           curl -L --fail --retry 3 \
             -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_ARCHIVE}"
-          unzip -o "$RUNNER_TEMP/${GODOT_ARCHIVE}" -d "$RUNNER_TEMP/godot"
+          7z x -y "$RUNNER_TEMP/${GODOT_ARCHIVE}" -o"$RUNNER_TEMP/godot"
 
       - name: Run headless tests (Windows)
         if: runner.os == 'Windows'

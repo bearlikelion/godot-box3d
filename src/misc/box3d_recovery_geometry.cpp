@@ -1,5 +1,7 @@
 #include "box3d_recovery_geometry.hpp"
 
+#include "../shapes/box3d_shape_impl_3d.hpp"
+
 #include <box3d/collision.h>
 #include <box3d/math_functions.h>
 
@@ -86,12 +88,10 @@ struct TriangleContext {
 	b3Transform target_to_query;
 	b3Transform query_transform;
 	float margin;
-	const b3MeshData* mesh;
-	const b3HeightFieldData* height_field;
 	godot::LocalVector<Box3DRecoveryContact>* contacts;
 };
 
-bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_index, void* p_context) {
+bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int, void* p_context) {
 	auto& ctx = *static_cast<TriangleContext*>(p_context);
 	const b3Vec3 triangle[] = {b3TransformPoint(ctx.target_to_query, p_a),
 			b3TransformPoint(ctx.target_to_query, p_b), b3TransformPoint(ctx.target_to_query, p_c)};
@@ -106,9 +106,7 @@ bool triangle_contact(b3Vec3 p_a, b3Vec3 p_b, b3Vec3 p_c, int p_index, void* p_c
 	} else if (query.type == b3_capsuleShape) {
 		b3CollideTriangleAndCapsule(&manifold, 32, triangle, &query.capsule, &simplex_cache);
 	} else if (query.type == b3_hullShape) {
-		const uint8_t* flags = ctx.mesh ? b3GetMeshFlags(ctx.mesh) : b3GetHeightFieldFlags(ctx.height_field);
-		const int triangle_flags = flags ? flags[p_index] : 0;
-		b3CollideTriangleAndHull(&manifold, 32, triangle[0], triangle[1], triangle[2], triangle_flags, query.hull, &sat_cache, true);
+		b3CollideTriangleAndHull(&manifold, 32, triangle[0], triangle[1], triangle[2], query.hull, &sat_cache, true);
 	}
 	const uint32_t count_before = ctx.contacts->size();
 	append_manifold(manifold, ctx.query_transform, false, ctx.margin, *ctx.contacts);
@@ -149,17 +147,19 @@ void advance_to_contact(b3ShapeProxy p_target, b3ShapeProxy p_query, b3Transform
 		if (output.distance <= 0.0f || closing <= FLT_EPSILON) {
 			return;
 		}
-		if (margin_fraction < 0.0f && output.distance <= 1.25f * p_margin) {
+		// Project onto the normal to exclude tangential GJK witness error on large hulls.
+		const float separation = b3Dot(b3Sub(output.pointB, output.pointA), output.normal);
+		if (margin_fraction < 0.0f && separation <= 1.25f * p_margin) {
 			margin_fraction = fraction;
 		}
-		if (output.distance <= touch) {
+		if (separation <= touch) {
 			// Godot drops sub-margin recovery, so travel past the margin from a recovered start would sink.
 			if (r_best.fraction < 0.0f || margin_fraction < r_best.fraction) {
 				r_best = {margin_fraction, output.normal, output.pointA};
 			}
 			return;
 		}
-		fraction += (output.distance - (margin_fraction < 0.0f ? p_margin : 0.5f * touch)) / closing;
+		fraction += (separation - (margin_fraction < 0.0f ? p_margin : 0.5f * touch)) / closing;
 	}
 }
 
@@ -246,14 +246,12 @@ static void geometry_contacts(const Geometry& query, b3Transform p_query_transfo
 		const b3Vec3 inflation{radius, radius, radius};
 		const b3AABB bounds{b3Sub(lower, inflation), b3Add(upper, inflation)};
 		TriangleContext ctx{&query, b3InvMulTransforms(p_query_transform, target_transform), p_query_transform,
-				p_margin, nullptr, nullptr, &r_contacts};
+				p_margin, &r_contacts};
 		if (target.type == b3_meshShape) {
 			const b3Mesh mesh = b3Shape_GetMesh(p_target);
-			ctx.mesh = mesh.data;
 			b3QueryMesh(&mesh, bounds, triangle_contact, &ctx);
 		} else {
-			ctx.height_field = b3Shape_GetHeightField(p_target);
-			b3QueryHeightField(ctx.height_field, bounds, triangle_contact, &ctx);
+			b3QueryHeightField(b3Shape_GetHeightField(p_target), bounds, triangle_contact, &ctx);
 		}
 		return;
 	}
@@ -305,20 +303,17 @@ static void geometry_contacts(const Geometry& query, b3Transform p_query_transfo
 	}
 }
 
-Box3DContactQuery3D::Box3DContactQuery3D(const b3ShapeProxy& p_proxy) : proxy(p_proxy) {
+Box3DContactQuery3D::Box3DContactQuery3D(const Box3DShapeImpl3D* p_shape) :
+		local_proxy(p_shape, godot::Transform3D()) {
+	const b3ShapeProxy& proxy = local_proxy.get_proxy();
 	if (proxy.count >= 4) {
-		hull = b3CreateHull(proxy.points, proxy.count, proxy.count < 255 ? proxy.count : 255);
-	}
-}
-
-Box3DContactQuery3D::~Box3DContactQuery3D() {
-	if (hull != nullptr) {
-		b3DestroyHull(hull);
+		hull = p_shape->get_contact_query_hull(proxy);
 	}
 }
 
 void Box3DContactQuery3D::contacts(b3Transform p_transform, b3ShapeId p_target, float p_margin,
 		godot::LocalVector<Box3DRecoveryContact>& r_contacts) const {
+	const b3ShapeProxy& proxy = local_proxy.get_proxy();
 	if (proxy.count <= 0) {
 		return;
 	}

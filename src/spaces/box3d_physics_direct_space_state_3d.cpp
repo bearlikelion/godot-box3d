@@ -17,6 +17,8 @@
 
 #include <godot_cpp/templates/local_vector.hpp>
 
+#include <optional>
+
 namespace {
 
 struct OverlapContext {
@@ -39,6 +41,9 @@ bool should_report(void* p_user_data, const Box3DQueryFilter3D& p_filter, Box3DS
 		return false;
 	}
 	if (p_filter.should_exclude(object->get_rid(), object->get_instance_id())) {
+		return false;
+	}
+	if (p_filter.pick_ray && !object->is_ray_pickable()) {
 		return false;
 	}
 	r_object = object;
@@ -73,7 +78,8 @@ bool overlap_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 
 struct ContactQueryContext {
 	const Box3DQueryFilter3D* filter = nullptr;
-	const Box3DContactQuery3D* geometry = nullptr;
+	const Box3DShapeImpl3D* shape = nullptr;
+	std::optional<Box3DContactQuery3D> geometry;
 	b3Transform transform = b3Transform_identity;
 	float margin = 0.0f;
 	Vector3* results = nullptr;
@@ -95,6 +101,9 @@ bool contact_query_result_fcn(b3ShapeId p_shape_id, void* p_context) {
 		return true;
 	}
 
+	if (!ctx->geometry) {
+		ctx->geometry.emplace(ctx->shape);
+	}
 	LocalVector<Box3DRecoveryContact> contacts;
 	ctx->geometry->contacts(ctx->transform, p_shape_id, ctx->margin, contacts);
 	for (const Box3DRecoveryContact& contact : contacts) {
@@ -140,20 +149,24 @@ b3AABB proxy_bounds(const b3ShapeProxy& p_proxy, float p_margin) {
 
 struct RayContext {
 	const Box3DQueryFilter3D* filter = nullptr;
-	bool hit_from_inside = false;
+	bool hit_from_inside = true;
 	bool has_hit = false;
 	b3ShapeId shape_id = b3_nullShapeId;
 	b3Pos point{};
 	b3Vec3 normal{};
 	float fraction = 1.0f;
+	int triangle = -1;
 };
 
-float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, float p_fraction, uint64_t, int, int, void* p_context) {
+float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, float p_fraction, uint64_t, int p_triangle, int, void* p_context) {
 	auto* ctx = static_cast<RayContext*>(p_context);
 
 	const b3BodyId body_id = b3Shape_GetBody(p_shape_id);
 	Box3DShapedObjectImpl3D* object = nullptr;
 	if (!should_report(b3Body_GetUserData(body_id), *ctx->filter, object)) {
+		return -1.0f;
+	}
+	if (!ctx->hit_from_inside && p_fraction == 0.0f && b3LengthSquared(p_normal) < 1e-10f) {
 		return -1.0f;
 	}
 
@@ -162,7 +175,61 @@ float cast_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, floa
 	ctx->point = p_point;
 	ctx->normal = p_normal;
 	ctx->fraction = p_fraction;
+	ctx->triangle = p_triangle;
 	return p_fraction;
+}
+
+struct BackFaceContext {
+	RayContext* ray = nullptr;
+	b3Vec3 origin{};
+	b3Vec3 translation{};
+	float reach = 1.0f;
+	float step = 0.0f;
+};
+
+// Box3D rays pass through back faces, so the ray is cast from its end to meet them from the front.
+float back_face_result_fcn(b3ShapeId p_shape_id, b3Pos p_point, b3Vec3 p_normal, float p_fraction, uint64_t, int p_triangle, int, void* p_context) {
+	const auto& ctx = *static_cast<BackFaceContext*>(p_context);
+	RayContext& ray = *ctx.ray;
+
+	if (b3Shape_GetType(p_shape_id) != b3_meshShape) {
+		return -1.0f;
+	}
+	Box3DShapedObjectImpl3D* object = nullptr;
+	if (!should_report(b3Body_GetUserData(b3Shape_GetBody(p_shape_id)), *ray.filter, object)) {
+		return -1.0f;
+	}
+	const int32_t slot = object->find_shape_index(p_shape_id);
+	if (slot < 0 || !object->get_shape(slot)->has_back_faces()) {
+		return -1.0f;
+	}
+
+	b3WorldCastOutput hit{};
+	hit.point = p_point;
+	hit.normal = p_normal;
+	hit.triangleIndex = p_triangle;
+	float fraction = ctx.reach * (1.0f - p_fraction);
+	while (true) {
+		if (fraction < ray.fraction) {
+			ray.has_hit = true;
+			ray.shape_id = p_shape_id;
+			ray.point = hit.point;
+			ray.normal = b3Neg(hit.normal);
+			ray.fraction = fraction;
+			ray.triangle = hit.triangleIndex;
+		}
+		// That was the last back face along the ray, so look for an earlier one.
+		const float reach = ray.fraction - ctx.step;
+		if (reach <= 0.0f) {
+			break;
+		}
+		hit = b3Shape_RayCast(p_shape_id, b3MulAdd(ctx.origin, reach, ctx.translation), b3MulSV(-reach, ctx.translation));
+		if (!hit.hit) {
+			break;
+		}
+		fraction = reach * (1.0f - hit.fraction);
+	}
+	return -1.0f;
 }
 
 struct MotionCollisionData {
@@ -389,6 +456,7 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
+	filter.pick_ray = p_pick_ray;
 
 	RayContext context;
 	context.filter = &filter;
@@ -398,6 +466,16 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	const b3Vec3 translation = godot_to_b3(p_to - p_from);
 
 	b3World_CastRay(space->get_world_id(), origin, translation, filter.filter, cast_result_fcn, &context);
+	if (p_hit_back_faces && space->has_back_faces() && context.fraction > 0.0f) {
+		BackFaceContext back;
+		back.ray = &context;
+		back.origin = origin;
+		back.translation = translation;
+		back.reach = context.fraction;
+		back.step = MAX(B3_LINEAR_SLOP / b3Length(translation), 1e-6f);
+		b3World_CastRay(space->get_world_id(), b3MulAdd(origin, back.reach, translation), b3MulSV(-back.reach, translation),
+				filter.filter, back_face_result_fcn, &back);
+	}
 
 	if (!context.has_hit) {
 		return false;
@@ -415,6 +493,11 @@ bool Box3DPhysicsDirectSpaceState3D::_intersect_ray(
 	p_result->collider_id = object->get_instance_id();
 	p_result->collider = engine_object(p_result->collider_id);
 	p_result->shape = object->find_shape_index(context.shape_id);
+	p_result->face_index = -1;
+	if (p_result->shape >= 0 && object->get_shape(p_result->shape)->get_type() == PhysicsServer3D::SHAPE_CONCAVE_POLYGON) {
+		// Box3D reorders triangles but not their vertices, so those still give the input face.
+		p_result->face_index = b3GetMeshTriangles(b3Shape_GetMesh(context.shape_id).data)[context.triangle].index1 / 3;
+	}
 	return true;
 }
 
@@ -507,19 +590,26 @@ bool Box3DPhysicsDirectSpaceState3D::_cast_motion(
 
 	RayContext context;
 	context.filter = &filter;
+	// Public shape casts ignore initial overlaps; internal recovery casts retain them.
+	context.hit_from_inside = false;
 
 	b3World_CastShape(space->get_world_id(), b3Vec3_zero, &shape_proxy.get_proxy(), godot_to_b3(p_motion), filter.filter, cast_result_fcn, &context);
 
 	if (!context.has_hit) {
 		*p_closest_safe = 1.0;
 		*p_closest_unsafe = 1.0;
-		return false;
+		return true;
 	}
 
 	const float motion_length = (float)p_motion.length();
 	*p_closest_safe = motion_length > CMP_EPSILON ?
 			MAX(0.0f, context.fraction - B3_LINEAR_SLOP / motion_length) : context.fraction;
 	*p_closest_unsafe = context.fraction;
+	// Box3D stops shapes without a radius one linear slop short, but Godot expects the unsafe pose to touch.
+	const float approach = -b3Dot(context.normal, godot_to_b3(p_motion));
+	if (shape_proxy.get_proxy().radius < 2.0f * B3_LINEAR_SLOP && approach > CMP_EPSILON) {
+		*p_closest_unsafe = MIN(1.0f, context.fraction + 2.0f * B3_LINEAR_SLOP / approach);
+	}
 	return true;
 }
 
@@ -551,11 +641,9 @@ bool Box3DPhysicsDirectSpaceState3D::_collide_shape(
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
 
-	const Box3DShapeProxy3D local_proxy(shape, Transform3D());
-	const Box3DContactQuery3D geometry(local_proxy.get_proxy());
 	ContactQueryContext context;
 	context.filter = &filter;
-	context.geometry = &geometry;
+	context.shape = shape;
 	context.transform = godot_to_b3_transform(p_transform);
 	context.margin = MAX(0.0f, (float)p_margin);
 	context.results = static_cast<Vector3*>(p_results);
@@ -590,11 +678,9 @@ bool Box3DPhysicsDirectSpaceState3D::_rest_info(
 	Box3DQueryFilter3D filter(p_collision_mask, p_collide_with_bodies, p_collide_with_areas);
 	filter.direct_state = this;
 
-	const Box3DShapeProxy3D local_proxy(shape, Transform3D());
-	const Box3DContactQuery3D geometry(local_proxy.get_proxy());
 	ContactQueryContext context;
 	context.filter = &filter;
-	context.geometry = &geometry;
+	context.shape = shape;
 	context.transform = godot_to_b3_transform(p_transform);
 	context.margin = MAX(0.0f, (float)p_margin);
 	context.rest = p_info;
@@ -840,8 +926,33 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 		}
 	}
 	if (recovered && p_recovery_as_collision) {
+		Transform3D end_transform = recovered_transform;
+		end_transform.origin += p_motion * unsafe_fraction;
 		for (const MotionCollisionData& collision : recovery_collisions) {
-			append_motion_collision(reported_collisions, collision);
+			// Keep recovery displacement, but only report contacts still supporting the final pose.
+			if (p_body.has_shape_id(collision.local_shape) && collision.object->has_shape_id(collision.collider_shape)) {
+				LocalVector<Box3DRecoveryContact> end_contacts;
+				box3d_recovery_contacts(p_body.get_shape_id(collision.local_shape), godot_to_b3_transform(end_transform),
+						collision.object->get_shape_id(collision.collider_shape), (float)margin + B3_LINEAR_SLOP + 1e-4f, end_contacts);
+				for (const Box3DRecoveryContact& contact : end_contacts) {
+					if (b3_to_godot(contact.normal).dot(collision.normal) > 0.99f) {
+						append_motion_collision(reported_collisions, collision);
+						break;
+					}
+				}
+			} else if (p_body.get_shape(collision.local_shape)->get_type() == PhysicsServer3D::SHAPE_SEPARATION_RAY) {
+				const auto* ray = static_cast<const Box3DSeparationRayShapeImpl3D*>(p_body.get_shape(collision.local_shape));
+				const Transform3D ray_transform = end_transform * p_body.get_shape_transform(collision.local_shape);
+				const Vector3 ray_vector = ray_transform.basis.get_column(2) * ray->get_length();
+				RayContext ray_context;
+				ray_context.filter = &filter;
+				b3World_CastRay(space->get_world_id(), godot_to_b3(ray_transform.origin),
+						godot_to_b3(ray_vector + ray_vector.normalized() * margin), filter.filter, cast_result_fcn, &ray_context);
+				if (ray_context.has_hit && ray_context.fraction < 1.0f &&
+						B3_ID_EQUALS(ray_context.shape_id, collision.object->get_shape_id(collision.collider_shape))) {
+					append_motion_collision(reported_collisions, collision);
+				}
+			}
 		}
 	}
 
@@ -866,5 +977,5 @@ bool Box3DPhysicsDirectSpaceState3D::test_body_motion(
 	}
 	p_result->collision_count = collision_limit;
 
-	return found_collision || (recovered && p_recovery_as_collision);
+	return found_collision || !reported_collisions.is_empty();
 }

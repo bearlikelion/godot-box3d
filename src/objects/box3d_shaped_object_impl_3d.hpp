@@ -28,6 +28,10 @@ public:
 
 	void set_transform(const Transform3D& p_transform);
 
+	void set_collision_layer(uint32_t p_layer) override;
+
+	void set_collision_mask(uint32_t p_mask) override;
+
 	void add_shape(Box3DShapeImpl3D* p_shape, const Transform3D& p_transform, bool p_disabled);
 
 	void remove_shape(const Box3DShapeImpl3D* p_shape);
@@ -38,8 +42,7 @@ public:
 
 	void clear_shapes();
 
-	// Shared Shape3D resources own geometry buffers that Box3D fixtures may reference. Drop
-	// those fixtures before the data changes, then recreate every matching attachment.
+	// Fixtures may point into the shape's buffers, so drop them before set_data and rebuild after.
 	void shape_data_will_change(const Box3DShapeImpl3D* p_shape);
 
 	void shape_data_changed(const Box3DShapeImpl3D* p_shape);
@@ -63,6 +66,8 @@ public:
 	void set_shape_disabled(int32_t p_index, bool p_disabled);
 
 	void set_space(Box3DSpace3D* p_space) override;
+
+	bool has_concave_shapes() const { return concave_shape_count > 0; }
 
 	// Rebuilds every live b3ShapeId for the current body (used after (re)attaching to a
 	// space, and after body type transitions that need shapes recreated).
@@ -93,11 +98,14 @@ protected:
 	b3BodyId body_id = b3_nullBodyId;
 
 private:
+	void _update_shape_filters();
+
 	void _create_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	LocalVector<Box3DShapeInstance3D> shapes;
+	int32_t concave_shape_count = 0;
 
 	// Cached so the transform is available even while detached from a space (no body_id).
 	Transform3D cached_transform;

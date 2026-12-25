@@ -16,9 +16,6 @@ b3JointId Box3DPinJointImpl3D::_create_joint_id(b3WorldId p_world_id, b3BodyId p
 	def.base.bodyIdB = p_body_b;
 	def.base.localFrameA = p_local_frame_a;
 	def.base.localFrameB = p_local_frame_b;
-	def.enableSpring = true;
-	def.hertz = (float)bias * 30.0f;
-	def.dampingRatio = (float)damping;
 	return b3CreateSphericalJoint(p_world_id, &def);
 }
 
@@ -36,22 +33,21 @@ real_t Box3DPinJointImpl3D::get_param(Param p_param) const {
 }
 
 void Box3DPinJointImpl3D::set_param(Param p_param, real_t p_value) {
+	if (get_param(p_param) == p_value) {
+		return;
+	}
 	switch (p_param) {
 		case PhysicsServer3D::PIN_JOINT_DAMPING:
 			damping = p_value;
-			if (has_joint_id()) {
-				b3SphericalJoint_SetSpringDampingRatio(get_joint_id(), (float)damping);
-			}
+			BOX3D_WARN_IGNORED(p_value, 1.0, "PinJoint3D's damping");
 			break;
 		case PhysicsServer3D::PIN_JOINT_BIAS:
 			bias = p_value;
-			if (has_joint_id()) {
-				b3SphericalJoint_SetSpringHertz(get_joint_id(), (float)bias * 30.0f);
-			}
+			BOX3D_WARN_IGNORED(p_value, 0.3, "PinJoint3D's bias");
 			break;
 		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
 			impulse_clamp = p_value;
-			WARN_PRINT_ONCE("Box3D: PinJoint3D's IMPULSE_CLAMP parameter has no Box3D equivalent and is ignored.");
+			BOX3D_WARN_IGNORED(p_value, 0.0, "PinJoint3D's impulse clamp");
 			break;
 		default:
 			break;

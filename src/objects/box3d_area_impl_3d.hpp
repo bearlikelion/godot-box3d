@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/physics_server3d.hpp>
 #include <godot_cpp/templates/hash_map.hpp>
+#include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/callable.hpp>
 
 using namespace godot;
@@ -29,13 +30,13 @@ public:
 
 	bool has_body_monitor_callback() const { return body_monitor_callback.is_valid(); }
 
-	void set_body_monitor_callback(const Callable& p_callback) { body_monitor_callback = p_callback; }
+	void set_body_monitor_callback(const Callable& p_callback);
 
 	const Callable& get_body_monitor_callback() const { return body_monitor_callback; }
 
 	bool has_area_monitor_callback() const { return area_monitor_callback.is_valid(); }
 
-	void set_area_monitor_callback(const Callable& p_callback) { area_monitor_callback = p_callback; }
+	void set_area_monitor_callback(const Callable& p_callback);
 
 	const Callable& get_area_monitor_callback() const { return area_monitor_callback; }
 
@@ -85,15 +86,29 @@ public:
 
 	Vector3 compute_gravity(const Vector3& p_position) const;
 
-	// Refcounted per overlapping object RID (a body/area may touch this area
-	// via multiple shape pairs; Godot signals entered/exited once per body, not per pair).
-	// Returns true the first time this object starts overlapping (i.e. entered).
-	bool add_overlap(const RID& p_other);
+	// Whether this area's mask accepts the object. Unlike contacts, detection is one-way.
+	bool detects(const Box3DShapedObjectImpl3D& p_other) const;
 
-	// Returns true the last time this object stops overlapping (i.e. exited).
-	bool remove_overlap(const RID& p_other);
+	struct ShapeOverlap {
+		int32_t other_shape = 0;
+		int32_t area_shape = 0;
+		// Rebuilding a shape begins its new overlap before ending the old one.
+		int32_t count = 0;
+	};
 
-	const HashMap<RID, int32_t>& get_overlaps() const { return overlaps; }
+	struct Overlap {
+		uint64_t instance_id = 0;
+		bool is_area = false;
+		LocalVector<ShapeOverlap> shapes;
+	};
+
+	// Returns true when this pair of shapes starts overlapping. Area3D counts pairs itself.
+	bool add_overlap(const RID& p_other, uint64_t p_instance_id, bool p_is_area, int32_t p_other_shape, int32_t p_area_shape);
+
+	// Returns true when this pair of shapes stops overlapping.
+	bool remove_overlap(const RID& p_other, int32_t p_other_shape, int32_t p_area_shape);
+
+	const HashMap<RID, Overlap>& get_overlaps() const { return overlaps; }
 
 protected:
 	b3BodyId _create_body_id(b3WorldId p_world_id) override;
@@ -104,7 +119,7 @@ private:
 	Callable body_monitor_callback;
 	Callable area_monitor_callback;
 
-	HashMap<RID, int32_t> overlaps;
+	HashMap<RID, Overlap> overlaps;
 
 	Vector3 gravity_vector = Vector3(0, -1, 0);
 	float gravity = 9.8f;

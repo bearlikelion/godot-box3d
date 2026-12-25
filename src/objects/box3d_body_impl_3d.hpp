@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/physics_server3d.hpp>
 #include <godot_cpp/templates/hash_map.hpp>
+#include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/callable.hpp>
 
@@ -12,6 +13,7 @@
 using namespace godot;
 
 class Box3DFilterJointImpl3D;
+class Box3DJointImpl3D;
 class Box3DPhysicsDirectBodyState3D;
 
 // One Godot contact point, flattened from a Box3D manifold point.
@@ -38,6 +40,12 @@ public:
 	using BodyDampMode = PhysicsServer3D::BodyDampMode;
 
 	~Box3DBodyImpl3D() override;
+
+	void set_space(Box3DSpace3D* p_space) override;
+
+	void add_joint(Box3DJointImpl3D* p_joint) { joints.insert(p_joint); }
+
+	void remove_joint(Box3DJointImpl3D* p_joint) { joints.erase(p_joint); }
 
 	// Lazily creates (on first call) the PhysicsDirectBodyState3DExtension wrapper handed
 	// to scripts and to Godot core's move_and_slide(); reused for the object's lifetime.
@@ -81,11 +89,11 @@ public:
 
 	real_t get_bounce() const { return bounce; }
 
-	void set_bounce(real_t p_bounce) { bounce = p_bounce; }
+	void set_bounce(real_t p_bounce);
 
 	real_t get_friction() const { return friction; }
 
-	void set_friction(real_t p_friction) { friction = p_friction; }
+	void set_friction(real_t p_friction);
 
 	real_t get_angular_damping() const { return angular_damping; }
 
@@ -129,9 +137,7 @@ public:
 
 	void set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_lock);
 
-	bool get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const;
-
-	void apply_axis_locks();
+	bool get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const { return (locked_axes & p_axis) != 0; }
 
 	void apply_central_impulse(const Vector3& p_impulse);
 
@@ -184,6 +190,10 @@ public:
 
 	void set_max_contacts_reported(int32_t p_count) { max_contacts_reported = p_count; }
 
+	uint32_t get_user_flags() const { return user_flags; }
+
+	void set_user_flags(uint32_t p_flags) { user_flags = p_flags; }
+
 	// Bodies this one is excepted from colliding with, keyed by RID.
 	HashMap<RID, Box3DFilterJointImpl3D*>& get_collision_exceptions() { return collision_exceptions; }
 
@@ -204,7 +214,18 @@ protected:
 	void _shapes_changed() override { _refresh_mass_data(); }
 
 private:
+	static constexpr uint32_t LINEAR_AXES = PhysicsServer3D::BODY_AXIS_LINEAR_X | PhysicsServer3D::BODY_AXIS_LINEAR_Y | PhysicsServer3D::BODY_AXIS_LINEAR_Z;
+	static constexpr uint32_t ANGULAR_AXES = PhysicsServer3D::BODY_AXIS_ANGULAR_X | PhysicsServer3D::BODY_AXIS_ANGULAR_Y | PhysicsServer3D::BODY_AXIS_ANGULAR_Z;
+
+	static constexpr bool _is_single_axis(uint32_t p_axes) { return (p_axes & (p_axes - 1)) == 0; }
+
+	bool _is_rotation_fixed() const;
+
+	void _update_material();
+
 	void _update_motion_locks();
+
+	void _hold_single_angular_lock();
 
 	void _sync_force_integration_settings();
 
@@ -239,12 +260,10 @@ private:
 	Vector3 initial_linear_velocity;
 	Vector3 initial_angular_velocity;
 
-	bool axis_lock_linear_x = false;
-	bool axis_lock_linear_y = false;
-	bool axis_lock_linear_z = false;
-	bool axis_lock_angular_x = false;
-	bool axis_lock_angular_y = false;
-	bool axis_lock_angular_z = false;
+	uint32_t locked_axes = 0;
+	b3JointId lock_joint_id = b3_nullJointId;
+	Quaternion lock_rotation;
+	real_t lock_drift = 0.0;
 
 	Vector3 constant_force;
 	Vector3 constant_torque;
@@ -257,6 +276,7 @@ private:
 	Variant force_integration_userdata;
 
 	int32_t max_contacts_reported = 0;
+	uint32_t user_flags = 0;
 
 	LocalVector<Box3DContactPoint3D> contacts;
 	// Reused every step so contact polling does not allocate in the physics loop.
@@ -264,6 +284,7 @@ private:
 
 	// Both bodies in a pair hold the same joint pointer; the server owns and frees it once.
 	HashMap<RID, Box3DFilterJointImpl3D*> collision_exceptions;
+	HashSet<Box3DJointImpl3D*> joints;
 
 	Box3DPhysicsDirectBodyState3D* direct_state = nullptr;
 };

@@ -40,10 +40,11 @@ Worker threads, length units, and checking that the backend loaded are covered i
 - Ray casts, shape casts, and the other direct space state queries
 - `CharacterBody3D` and `move_and_slide()`
 - Contact monitoring with real contact points, normals, and impulses
-- Pin, hinge, and slider joints
+- All five Godot joints: pin, hinge, slider, cone twist, and `Generic6DOFJoint3D` with limits, motors, and springs, including one-body world anchors
+- Debug collision contacts, solver settings, and Box3D explosions
 - A multithreaded solver with identical results at any worker count
 
-Not done yet: ConeTwist and `Generic6DOFJoint3D`, `SoftBody3D`, solver profiling, and more platforms.
+Not done yet: `SoftBody3D`, solver profiling, and more platforms.
 A few things also behave differently from Godot's built-in physics, listed in [Behavior differences](https://bearlikelion.github.io/godot-box3d/behavior-differences/).
 
 ## Benchmark

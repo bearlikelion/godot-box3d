@@ -63,8 +63,7 @@ func _test_live_concave_update() -> void:
 	await physics_frame
 	_check_ray_height(0.0, 0.0, "the initial concave mesh is queryable")
 
-	# Concave and heightfield fixtures retain pointers to their source geometry, so this
-	# specifically verifies the old fixture is gone before set_data replaces that buffer.
+	# Concave fixtures point into the faces buffer, so the old one must go before set_data.
 	shape.set_faces(_horizontal_quad(1.5))
 	await physics_frame
 	await physics_frame

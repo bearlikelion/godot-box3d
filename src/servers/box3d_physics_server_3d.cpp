@@ -1,5 +1,7 @@
 #include "box3d_physics_server_3d.hpp"
 
+#include "../joints/box3d_cone_twist_joint_impl_3d.hpp"
+#include "../joints/box3d_generic_6dof_joint_impl_3d.hpp"
 #include "../joints/box3d_hinge_joint_impl_3d.hpp"
 #include "../joints/box3d_joint_impl_3d.hpp"
 #include "../joints/box3d_filter_joint_impl_3d.hpp"
@@ -25,14 +27,31 @@
 
 #include <box3d/box3d.h>
 
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/core/class_db.hpp>
+
 Box3DPhysicsServer3D* Box3DPhysicsServer3D::singleton = nullptr;
+
+namespace {
+const char* SINGLETON_NAME = "Box3DPhysicsServer3D";
+} // namespace
+
+void Box3DPhysicsServer3D::_bind_methods() {
+	ClassDB::bind_method(
+			D_METHOD("space_explode", "space", "position", "radius", "falloff", "impulse_per_area", "collision_mask"),
+			&Box3DPhysicsServer3D::space_explode, DEFVAL(UINT32_MAX));
+	ClassDB::bind_method(D_METHOD("joint_get_applied_force", "joint"), &Box3DPhysicsServer3D::joint_get_applied_force);
+	ClassDB::bind_method(D_METHOD("joint_get_applied_torque", "joint"), &Box3DPhysicsServer3D::joint_get_applied_torque);
+}
 
 Box3DPhysicsServer3D::Box3DPhysicsServer3D() {
 	singleton = this;
+	Engine::get_singleton()->register_singleton(SINGLETON_NAME, this);
 }
 
 Box3DPhysicsServer3D::~Box3DPhysicsServer3D() {
 	if (singleton == this) {
+		Engine::get_singleton()->unregister_singleton(SINGLETON_NAME);
 		singleton = nullptr;
 	}
 }
@@ -236,15 +255,21 @@ PhysicsDirectSpaceState3D* Box3DPhysicsServer3D::_space_get_direct_state(const R
 }
 
 void Box3DPhysicsServer3D::_space_set_debug_contacts(const RID& p_space, int32_t p_max_contacts) {
-	// Not implemented in v1 (no debug draw).
+	Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL(space);
+	space->set_max_debug_contacts(p_max_contacts);
 }
 
 PackedVector3Array Box3DPhysicsServer3D::_space_get_contacts(const RID& p_space) const {
-	return PackedVector3Array();
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL_V(space, PackedVector3Array());
+	return space->get_debug_contacts();
 }
 
 int32_t Box3DPhysicsServer3D::_space_get_contact_count(const RID& p_space) const {
-	return 0;
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL_V(space, 0);
+	return (int32_t)space->get_debug_contacts().size();
 }
 
 // --- Areas ---
@@ -403,7 +428,9 @@ void Box3DPhysicsServer3D::_area_set_monitorable(const RID& p_area, bool p_monit
 }
 
 void Box3DPhysicsServer3D::_area_set_ray_pickable(const RID& p_area, bool p_enable) {
-	// Not implemented in v1 (no editor picking support).
+	Box3DAreaImpl3D* area = area_owner.get_or_null(p_area);
+	ERR_FAIL_NULL(area);
+	area->set_ray_pickable(p_enable);
 }
 
 void Box3DPhysicsServer3D::_area_set_monitor_callback(const RID& p_area, const Callable& p_callback) {
@@ -581,11 +608,15 @@ double Box3DPhysicsServer3D::_body_get_collision_priority(const RID& p_body) con
 }
 
 void Box3DPhysicsServer3D::_body_set_user_flags(const RID& p_body, uint32_t p_flags) {
-	// Not used by Box3D.
+	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_user_flags(p_flags);
 }
 
 uint32_t Box3DPhysicsServer3D::_body_get_user_flags(const RID& p_body) const {
-	return 0;
+	const Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0);
+	return body->get_user_flags();
 }
 
 void Box3DPhysicsServer3D::_body_set_param(const RID& p_body, PhysicsServer3D::BodyParameter p_param, const Variant& p_value) {
@@ -899,7 +930,9 @@ void Box3DPhysicsServer3D::_body_set_force_integration_callback(const RID& p_bod
 }
 
 void Box3DPhysicsServer3D::_body_set_ray_pickable(const RID& p_body, bool p_enable) {
-	// Not implemented in v1 (no editor picking support).
+	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_ray_pickable(p_enable);
 }
 
 bool Box3DPhysicsServer3D::_body_test_motion(
@@ -960,10 +993,8 @@ void Box3DPhysicsServer3D::_joint_make_pin(const RID& p_joint, const RID& p_body
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	// PinJoint3D reconfigures itself as each NodePath property is assigned. During
-	// that normal setup sequence one body RID is temporarily empty, so retain the
-	// valid placeholder until both endpoints are available.
-	if (body_a == nullptr || body_b == nullptr) {
+	// An empty B RID is the world; an invalid nonempty RID is not an endpoint.
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
 		return;
 	}
 
@@ -1026,12 +1057,14 @@ Vector3 Box3DPhysicsServer3D::_pin_joint_get_local_b(const RID& p_joint) const {
 }
 
 void Box3DPhysicsServer3D::_joint_make_hinge(const RID& p_joint, const RID& p_body_a, const Transform3D& p_hinge_a, const RID& p_body_b, const Transform3D& p_hinge_b) {
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
 
 	// Box3D's revolute joint rotates about the LOCAL Z axis of the joint frames; Godot's
 	// HingeJoint3D convention uses local Z as the hinge axis too (the incoming p_hinge_a/b
@@ -1044,12 +1077,14 @@ void Box3DPhysicsServer3D::_joint_make_hinge(const RID& p_joint, const RID& p_bo
 }
 
 void Box3DPhysicsServer3D::_joint_make_hinge_simple(const RID& p_joint, const RID& p_body_a, const Vector3& p_pivot_a, const Vector3& p_axis_a, const RID& p_body_b, const Vector3& p_pivot_b, const Vector3& p_axis_b) {
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
 
 	// Build a joint-frame basis that maps local Z to the given hinge axis (shortest-arc
 	// rotation from +Z), since Box3D's revolute joint always rotates about local Z.
@@ -1067,7 +1102,12 @@ void Box3DPhysicsServer3D::_joint_make_hinge_simple(const RID& p_joint, const RI
 }
 
 void Box3DPhysicsServer3D::_hinge_joint_set_param(const RID& p_joint, PhysicsServer3D::HingeJointParam p_param, double p_value) {
-	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
+	if (base_joint == nullptr) {
+		return;
+	}
+	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(base_joint);
 	ERR_FAIL_NULL(joint);
 	joint->set_param(p_param, p_value);
 }
@@ -1079,7 +1119,12 @@ double Box3DPhysicsServer3D::_hinge_joint_get_param(const RID& p_joint, PhysicsS
 }
 
 void Box3DPhysicsServer3D::_hinge_joint_set_flag(const RID& p_joint, PhysicsServer3D::HingeJointFlag p_flag, bool p_enabled) {
-	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
+	if (base_joint == nullptr) {
+		return;
+	}
+	auto* joint = dynamic_cast<Box3DHingeJointImpl3D*>(base_joint);
 	ERR_FAIL_NULL(joint);
 	joint->set_flag(p_flag, p_enabled);
 }
@@ -1091,12 +1136,14 @@ bool Box3DPhysicsServer3D::_hinge_joint_get_flag(const RID& p_joint, PhysicsServ
 }
 
 void Box3DPhysicsServer3D::_joint_make_slider(const RID& p_joint, const RID& p_body_a, const Transform3D& p_local_ref_a, const RID& p_body_b, const Transform3D& p_local_ref_b) {
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
 	_joint_clear(p_joint);
 
 	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
 	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
-	ERR_FAIL_NULL(body_a);
-	ERR_FAIL_NULL(body_b);
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
 
 	// Box3D's prismatic joint slides along the LOCAL X axis of local frame A, matching
 	// Godot's SliderJoint3D convention (which also slides along local X), so no axis
@@ -1108,7 +1155,12 @@ void Box3DPhysicsServer3D::_joint_make_slider(const RID& p_joint, const RID& p_b
 }
 
 void Box3DPhysicsServer3D::_slider_joint_set_param(const RID& p_joint, PhysicsServer3D::SliderJointParam p_param, double p_value) {
-	auto* joint = dynamic_cast<Box3DSliderJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	Box3DJointImpl3D* base_joint = joint_owner.get_or_null(p_joint);
+	if (base_joint == nullptr) {
+		return;
+	}
+	auto* joint = dynamic_cast<Box3DSliderJointImpl3D*>(base_joint);
 	ERR_FAIL_NULL(joint);
 	joint->set_param(p_param, p_value);
 }
@@ -1120,32 +1172,76 @@ double Box3DPhysicsServer3D::_slider_joint_get_param(const RID& p_joint, Physics
 }
 
 void Box3DPhysicsServer3D::_joint_make_cone_twist(const RID& p_joint, const RID& p_body_a, const Transform3D& p_local_ref_a, const RID& p_body_b, const Transform3D& p_local_ref_b) {
-	ERR_FAIL_MSG("Box3D: ConeTwistJoint3D is not supported in this version of the Box3D extension.");
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	_joint_clear(p_joint);
+
+	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
+	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
+	// An empty body B is the world; a non-empty one that does not resolve is not.
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
+
+	auto* joint = memnew(Box3DConeTwistJointImpl3D(body_a, body_b, p_local_ref_a, p_local_ref_b));
+	joint->set_rid(p_joint);
+	joint_owner.replace(p_joint, joint);
+	joint->rebuild();
 }
 
 void Box3DPhysicsServer3D::_cone_twist_joint_set_param(const RID& p_joint, PhysicsServer3D::ConeTwistJointParam p_param, double p_value) {
+	auto* joint = dynamic_cast<Box3DConeTwistJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL(joint);
+	joint->set_param(p_param, p_value);
 }
 
 double Box3DPhysicsServer3D::_cone_twist_joint_get_param(const RID& p_joint, PhysicsServer3D::ConeTwistJointParam p_param) const {
-	return 0.0;
+	auto* joint = dynamic_cast<Box3DConeTwistJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL_V(joint, 0.0);
+	return joint->get_param(p_param);
 }
 
 void Box3DPhysicsServer3D::_joint_make_generic_6dof(const RID& p_joint, const RID& p_body_a, const Transform3D& p_local_ref_a, const RID& p_body_b, const Transform3D& p_local_ref_b) {
-	ERR_FAIL_MSG("Box3D: Generic6DOFJoint3D is not supported; use PinJoint3D, HingeJoint3D, or SliderJoint3D instead.");
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	_joint_clear(p_joint);
+
+	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
+	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
+
+	auto* joint = memnew(Box3DGeneric6DOFJointImpl3D(body_a, body_b, p_local_ref_a, p_local_ref_b));
+	joint->set_rid(p_joint);
+	joint_owner.replace(p_joint, joint);
+	joint->rebuild();
 }
 
 void Box3DPhysicsServer3D::_generic_6dof_joint_set_param(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param, double p_value) {
+	ERR_FAIL_INDEX((int)p_axis, 3);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL(joint);
+	joint->set_param(p_axis, p_param, p_value);
 }
 
 double Box3DPhysicsServer3D::_generic_6dof_joint_get_param(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param) const {
-	return 0.0;
+	ERR_FAIL_INDEX_V((int)p_axis, 3, 0.0);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL_V(joint, 0.0);
+	return joint->get_param(p_axis, p_param);
 }
 
 void Box3DPhysicsServer3D::_generic_6dof_joint_set_flag(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag, bool p_enable) {
+	ERR_FAIL_INDEX((int)p_axis, 3);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL(joint);
+	joint->set_flag(p_axis, p_flag, p_enable);
 }
 
 bool Box3DPhysicsServer3D::_generic_6dof_joint_get_flag(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag) const {
-	return false;
+	ERR_FAIL_INDEX_V((int)p_axis, 3, false);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL_V(joint, false);
+	return joint->get_flag(p_axis, p_flag);
 }
 
 PhysicsServer3D::JointType Box3DPhysicsServer3D::_joint_get_type(const RID& p_joint) const {
@@ -1157,11 +1253,16 @@ PhysicsServer3D::JointType Box3DPhysicsServer3D::_joint_get_type(const RID& p_jo
 }
 
 void Box3DPhysicsServer3D::_joint_set_solver_priority(const RID& p_joint, int32_t p_priority) {
-	// No Box3D equivalent.
+	// Box3D has no solver priority, so this is only kept for reading back.
+	Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	if (joint != nullptr) {
+		joint->set_solver_priority(p_priority);
+	}
 }
 
 int32_t Box3DPhysicsServer3D::_joint_get_solver_priority(const RID& p_joint) const {
-	return 0;
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_solver_priority() : 0;
 }
 
 void Box3DPhysicsServer3D::_joint_disable_collisions_between_bodies(const RID& p_joint, bool p_disable) {
@@ -1416,4 +1517,26 @@ int32_t Box3DPhysicsServer3D::_get_process_info(PhysicsServer3D::ProcessInfo p_p
 		}
 	}
 	return total;
+}
+
+void Box3DPhysicsServer3D::space_explode(const RID& p_space, const Vector3& p_position, float p_radius, float p_falloff, float p_impulse_per_area, uint32_t p_collision_mask) {
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL(space);
+	b3ExplosionDef def = b3DefaultExplosionDef();
+	def.maskBits = p_collision_mask;
+	def.position = godot_to_b3(p_position);
+	def.radius = MAX(p_radius, 0.0f);
+	def.falloff = MAX(p_falloff, 0.0f);
+	def.impulsePerArea = p_impulse_per_area;
+	b3World_Explode(space->get_world_id(), &def);
+}
+
+Vector3 Box3DPhysicsServer3D::joint_get_applied_force(const RID& p_joint) const {
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_applied_force() : Vector3();
+}
+
+Vector3 Box3DPhysicsServer3D::joint_get_applied_torque(const RID& p_joint) const {
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_applied_torque() : Vector3();
 }
