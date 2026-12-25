@@ -1,5 +1,6 @@
 #include "box3d_space_3d.hpp"
 
+#include "../joints/box3d_joint_impl_3d.hpp"
 #include "../misc/box3d_globals.hpp"
 #include "../misc/type_conversions.hpp"
 #include "../objects/box3d_area_impl_3d.hpp"
@@ -94,6 +95,7 @@ void Box3DSpace3D::step(float p_step) {
 	for (Box3DBodyImpl3D* body : bodies) {
 		body->pre_step();
 	}
+	_step_joints(p_step);
 
 	b3World_Step(world_id, p_step, SUB_STEP_COUNT);
 
@@ -108,6 +110,25 @@ void Box3DSpace3D::step(float p_step) {
 	// Drained only so Box3D's per-step event bookkeeping stays consistent; joint events are unused.
 	b3World_GetContactEvents(world_id);
 	b3World_GetJointEvents(world_id);
+}
+
+void Box3DSpace3D::add_stepped_joint(const RID& p_joint) {
+	if (!stepped_joints.has(p_joint)) {
+		stepped_joints.push_back(p_joint);
+	}
+}
+
+void Box3DSpace3D::_step_joints(float p_step) {
+	for (uint32_t i = 0; i < stepped_joints.size();) {
+		Box3DJointImpl3D* joint = Box3DPhysicsServer3D::get_singleton()->get_joint(stepped_joints[i]);
+		if (joint == nullptr || !joint->has_joint_id() ||
+				b3Joint_GetWorld(joint->get_joint_id()).index1 != world_id.index1) {
+			stepped_joints.remove_at_unordered(i);
+			continue;
+		}
+		joint->pre_step(p_step);
+		i++;
+	}
 }
 
 // Godot walks areas highest priority first, so a REPLACE there wins; ties stay stable.

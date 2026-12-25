@@ -63,6 +63,8 @@ public:
 
 	void unregister_area(Box3DAreaImpl3D* p_area) { areas.erase(p_area); }
 
+	void add_stepped_joint(const RID& p_joint);
+
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then immediately drains every Box3D event array into the pending queues below.
 	void step(float p_step);
@@ -117,6 +119,8 @@ private:
 
 	void _apply_area_overrides();
 
+	void _step_joints(float p_step);
+
 	void _pull_body_events();
 
 	void _pull_sensor_events();
@@ -134,6 +138,7 @@ private:
 
 	HashSet<Box3DBodyImpl3D*> bodies;
 	HashSet<Box3DAreaImpl3D*> areas;
+	LocalVector<RID> stepped_joints;
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	LocalVector<PendingAreaEvent> pending_area_events;

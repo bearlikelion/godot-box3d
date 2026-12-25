@@ -15,6 +15,12 @@ func _initialize() -> void:
 func _run() -> void:
 	for check: Callable in [
 		_check_pin_swings, _check_hinge_direction, _check_cone_twist,
+		_check_sixdof_linear_limit.bind(0), _check_sixdof_linear_limit.bind(1),
+		_check_sixdof_linear_limit.bind(2), _check_sixdof_angular_limit.bind(0),
+		_check_sixdof_angular_limit.bind(1), _check_sixdof_angular_limit.bind(2),
+		_check_sixdof_drives, _check_sixdof_free_axis, _check_sixdof_runtime_changes,
+		_check_one_body.bind("node_a"), _check_one_body.bind("node_b"),
+		_check_freed_body.bind(Generic6DOFJoint3D.new(), "linear_limit_x/upper_distance"),
 		_check_freed_body.bind(ConeTwistJoint3D.new(), "swing_span"),
 	]:
 		_start(check)
@@ -74,6 +80,116 @@ func _check_cone_twist() -> void:
 	await _push(body, Vector3(0, 2, 0))
 	_near(body.rotation.y, 0.5, 0.03, "swing span limits rotation away from the joint's X axis")
 	_near(body.position.distance_to(cone.position), 0.0, 0.01, "a cone twist joint holds its anchor")
+
+
+func _check_sixdof_linear_limit(p_axis: int) -> void:
+	var letter: String = "xyz"[p_axis]
+	var joint: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	joint.set("linear_limit_%s/lower_distance" % letter, -0.5)
+	joint.set("linear_limit_%s/upper_distance" % letter, 1.0)
+	var body: RigidBody3D = _attach(joint)
+	body.constant_force[p_axis] = 10.0
+	await _ticks(90)
+	_near((body.position - joint.position)[p_axis], 1.0, 0.02, "%s upper distance" % letter)
+	body.constant_force[p_axis] = -10.0
+	await _ticks(90)
+	_near((body.position - joint.position)[p_axis], -0.5, 0.02, "%s lower distance" % letter)
+
+
+func _check_sixdof_angular_limit(p_axis: int) -> void:
+	var letter: String = "xyz"[p_axis]
+	var joint: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	joint.set("angular_limit_%s/lower_angle" % letter, -0.3)
+	joint.set("angular_limit_%s/upper_angle" % letter, 0.6)
+	var body: RigidBody3D = _attach(joint)
+	var torque: Vector3 = Vector3.ZERO
+	torque[p_axis] = 2.0
+	await _push(body, torque)
+	_near(body.rotation[p_axis], 0.3, 0.03, "%s lower angle" % letter)
+	await _push(body, -torque)
+	_near(body.rotation[p_axis], -0.6, 0.03, "%s upper angle" % letter)
+
+
+func _check_sixdof_drives() -> void:
+	var motor: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	motor.set("linear_limit_x/enabled", false)
+	motor.set("linear_motor_x/enabled", true)
+	motor.set("linear_motor_x/target_velocity", 1.0)
+	motor.set("linear_motor_x/force_limit", 100.0)
+	var driven: RigidBody3D = _attach(motor)
+	await _ticks(30)
+	_near(driven.linear_velocity.x, 1.0, 0.02, "linear motor reaches its target velocity")
+
+	var spring: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	spring.set("linear_limit_y/enabled", false)
+	spring.set("linear_spring_y/enabled", true)
+	spring.set("linear_spring_y/stiffness", 50.0)
+	spring.set("linear_spring_y/damping", 10.0)
+	spring.set("linear_spring_y/equilibrium_point", 0.4)
+	var hung: RigidBody3D = _attach(spring)
+	hung.constant_force = Vector3(0, 5, 0)
+	await _ticks(180)
+	var sag: float = hung.position.y - spring.position.y
+	_near(sag, 0.5, 0.01, "linear spring settles where stiffness balances the load")
+
+	var twist: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	twist.set("linear_limit_x/enabled", false)
+	twist.set("angular_limit_x/enabled", false)
+	twist.set("angular_spring_x/enabled", true)
+	twist.set("angular_spring_x/stiffness", 20.0)
+	twist.set("angular_spring_x/damping", 3.0)
+	twist.set("angular_spring_x/equilibrium_point", 0.3)
+	var turned: RigidBody3D = _attach(twist)
+	await _ticks(180)
+	_near(turned.rotation.x, -0.3, 0.02, "angular spring turns to its equilibrium point")
+
+
+# A free axis past a half turn used to flip the angle of the limited ones.
+func _check_sixdof_free_axis() -> void:
+	var joint: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	joint.set("angular_limit_x/enabled", false)
+	joint.set("angular_limit_y/lower_angle", -0.2)
+	joint.set("angular_limit_y/upper_angle", 0.2)
+	var body: RigidBody3D = _attach(joint)
+	body.angular_velocity = Vector3(8, 0, 0)
+	body.constant_torque = Vector3(0, 0.5, 0.5)
+	var worst: float = 0.0
+	for tick: int in 180:
+		await physics_frame
+		worst = maxf(worst, body.global_basis.x.angle_to(Vector3.RIGHT))
+	_check(worst < 0.25, "limited axes hold while a free axis spins (%.3f)" % worst)
+
+
+func _check_sixdof_runtime_changes() -> void:
+	var joint: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	var body: RigidBody3D = _attach(joint)
+	body.can_sleep = true
+	body.constant_force = Vector3(4, 0, 0)
+	await _ticks(90)
+	_near(body.position.x, joint.position.x, 0.01, "a fully locked joint holds against a force")
+	joint.set("linear_limit_x/upper_distance", 0.7)
+	await _ticks(120)
+	_near(body.position.x - joint.position.x, 0.7, 0.02, "raising a limit wakes the body and applies")
+	joint.set("linear_limit_x/enabled", false)
+	await _ticks(60)
+	_check(body.position.x - joint.position.x > 1.5, "disabling a limit frees the axis")
+
+
+# An empty node is the world in slot A, whichever slot was left empty.
+func _check_one_body(p_slot: String) -> void:
+	var joint: Generic6DOFJoint3D = Generic6DOFJoint3D.new()
+	joint.set("linear_limit_x/lower_distance", -0.5)
+	joint.set("linear_limit_x/upper_distance", 1.0)
+	var body: RigidBody3D = _spawn_body(Vector3.ZERO)
+	joint.position = body.position
+	joint.set(p_slot, body.get_path())
+	root.add_child(joint)
+	body.constant_force.x = 10.0
+	await _ticks(90)
+	_near(body.position.x - joint.position.x, 1.0, 0.02, "world joint upper distance, " + p_slot)
+	body.constant_force.x = -10.0
+	await _ticks(90)
+	_near(body.position.x - joint.position.x, -0.5, 0.02, "world joint lower distance, " + p_slot)
 
 
 func _check_freed_body(p_joint: Joint3D, p_property: String) -> void:

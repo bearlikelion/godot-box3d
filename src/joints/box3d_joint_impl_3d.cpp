@@ -11,6 +11,10 @@ b3Quat b3_joint_axis_to_z(int p_axis) {
 	return ROTATIONS[p_axis];
 }
 
+b3Quat b3_joint_axis_to_x(int p_axis) {
+	return b3_joint_axis_to_z((p_axis + 2) % 3);
+}
+
 Box3DJointImpl3D::Box3DJointImpl3D(
 		Box3DBodyImpl3D* p_body_a,
 		Box3DBodyImpl3D* p_body_b,

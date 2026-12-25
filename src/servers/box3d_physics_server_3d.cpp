@@ -1,6 +1,7 @@
 #include "box3d_physics_server_3d.hpp"
 
 #include "../joints/box3d_cone_twist_joint_impl_3d.hpp"
+#include "../joints/box3d_generic_6dof_joint_impl_3d.hpp"
 #include "../joints/box3d_hinge_joint_impl_3d.hpp"
 #include "../joints/box3d_joint_impl_3d.hpp"
 #include "../joints/box3d_filter_joint_impl_3d.hpp"
@@ -1150,21 +1151,47 @@ double Box3DPhysicsServer3D::_cone_twist_joint_get_param(const RID& p_joint, Phy
 }
 
 void Box3DPhysicsServer3D::_joint_make_generic_6dof(const RID& p_joint, const RID& p_body_a, const Transform3D& p_local_ref_a, const RID& p_body_b, const Transform3D& p_local_ref_b) {
-	ERR_FAIL_MSG("Box3D: Generic6DOFJoint3D is not supported; use PinJoint3D, HingeJoint3D, or SliderJoint3D instead.");
+	ERR_FAIL_COND(!joint_owner.owns(p_joint));
+	_joint_clear(p_joint);
+
+	Box3DBodyImpl3D* body_a = body_owner.get_or_null(p_body_a);
+	Box3DBodyImpl3D* body_b = body_owner.get_or_null(p_body_b);
+	if (body_a == nullptr || (p_body_b.is_valid() && body_b == nullptr) || body_a == body_b) {
+		return;
+	}
+
+	auto* joint = memnew(Box3DGeneric6DOFJointImpl3D(body_a, body_b, p_local_ref_a, p_local_ref_b));
+	joint->set_rid(p_joint);
+	joint_owner.replace(p_joint, joint);
+	joint->rebuild();
 }
 
 void Box3DPhysicsServer3D::_generic_6dof_joint_set_param(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param, double p_value) {
+	ERR_FAIL_INDEX((int)p_axis, 3);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL(joint);
+	joint->set_param(p_axis, p_param, p_value);
 }
 
 double Box3DPhysicsServer3D::_generic_6dof_joint_get_param(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param) const {
-	return 0.0;
+	ERR_FAIL_INDEX_V((int)p_axis, 3, 0.0);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL_V(joint, 0.0);
+	return joint->get_param(p_axis, p_param);
 }
 
 void Box3DPhysicsServer3D::_generic_6dof_joint_set_flag(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag, bool p_enable) {
+	ERR_FAIL_INDEX((int)p_axis, 3);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL(joint);
+	joint->set_flag(p_axis, p_flag, p_enable);
 }
 
 bool Box3DPhysicsServer3D::_generic_6dof_joint_get_flag(const RID& p_joint, Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag) const {
-	return false;
+	ERR_FAIL_INDEX_V((int)p_axis, 3, false);
+	auto* joint = dynamic_cast<Box3DGeneric6DOFJointImpl3D*>(joint_owner.get_or_null(p_joint));
+	ERR_FAIL_NULL_V(joint, false);
+	return joint->get_flag(p_axis, p_flag);
 }
 
 PhysicsServer3D::JointType Box3DPhysicsServer3D::_joint_get_type(const RID& p_joint) const {

@@ -62,8 +62,18 @@ Godot's joint API exposes parameters Box3D has no equivalent for: the bias, soft
 Changing one from its default logs a warning and is otherwise ignored.
 `solver_priority` is stored but has no effect.
 
-When a `ConeTwistJoint3D` has one of its two nodes left empty, the world takes the place of node A, as it does in Jolt by default.
+When a `ConeTwistJoint3D` or `Generic6DOFJoint3D` has one of its two nodes left empty, the world takes the place of node A, as it does in Jolt by default.
 Godot Physics puts the world in place of node B, which reverses the joint's limits and motors.
 The other joints need both nodes.
 
 `ConeTwistJoint3D` treats a swing span above 90 degrees as unlimited, because Box3D's cone limit stops there.
+
+## `Generic6DOFJoint3D` is built from several joints
+
+Box3D has no six degree of freedom joint, so the adapter combines native ones according to which axes are locked, limited or free.
+Limits, motors and springs work on every axis, with these differences:
+
+- Angular limits are Euler angles measured around the most tightly limited axis, so a free axis can turn any number of times without disturbing the others.
+- Angular limits are softer when any linear axis is unlocked, because they are then corrected once per step instead of inside the solver.
+- Changing a limit or a flag rebuilds the joint and wakes its bodies.
+- The angular target rotation added in Godot 4.8 is not supported.

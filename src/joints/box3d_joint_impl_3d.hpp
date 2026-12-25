@@ -17,6 +17,9 @@ using namespace godot;
 // Turns a joint frame's local Z onto the given axis.
 b3Quat b3_joint_axis_to_z(int p_axis);
 
+// Turns a joint frame's local X onto the given axis.
+b3Quat b3_joint_axis_to_x(int p_axis);
+
 class Box3DBodyImpl3D;
 
 // Base for joint wrappers. Box3D joints are created eagerly against two
@@ -62,6 +65,9 @@ public:
 	int get_solver_priority() const { return solver_priority; }
 
 	void set_solver_priority(int p_priority) { solver_priority = p_priority; }
+
+	// Called before each step for joints registered with Box3DSpace3D::add_stepped_joint.
+	virtual void pre_step(float p_step) {}
 
 protected:
 	Box3DJointImpl3D(Box3DBodyImpl3D* p_body_a, Box3DBodyImpl3D* p_body_b, const Transform3D& p_local_frame_a, const Transform3D& p_local_frame_b);
