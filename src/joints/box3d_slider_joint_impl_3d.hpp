@@ -2,15 +2,13 @@
 
 #include "box3d_joint_impl_3d.hpp"
 
-#include <godot_cpp/templates/hash_map.hpp>
-
 // SliderJoint3D -> b3PrismaticJointDef/b3CreatePrismaticJoint. Confirmed: Box3D's
 // prismatic joint slides along the LOCAL X axis in local frame A (doc comment explicit),
 // whereas Godot's SliderJoint3D slides along the local X axis of its own node too, so no
 // axis remap is needed here (see Box3DSliderJoint3D::_bind_joint for the local frame
 // construction). Only LINEAR_LIMIT_UPPER/LOWER map to Box3D's 1-DOF slider limits; every
 // other SliderJointParam (angular limits, softness/restitution/damping tuning) has no
-// Box3D equivalent and is a no-op + WARN_PRINT_ONCE, since Box3D's prismatic joint is a
+// Box3D equivalent and is ignored with a warning, since Box3D's prismatic joint is a
 // pure 1-DOF slider with no angular sub-parameters.
 class Box3DSliderJointImpl3D final : public Box3DJointImpl3D {
 public:
@@ -33,5 +31,5 @@ private:
 	real_t limit_upper = 1.0;
 	real_t limit_lower = -1.0;
 
-	HashMap<int, real_t> unsupported_params;
+	real_t ignored_params[PhysicsServer3D::SLIDER_JOINT_MAX];
 };

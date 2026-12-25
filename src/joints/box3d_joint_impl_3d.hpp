@@ -8,6 +8,11 @@
 
 using namespace godot;
 
+#define BOX3D_WARN_IGNORED(m_value, m_default, m_name)                                          \
+	if (!Math::is_equal_approx((real_t)(m_value), (real_t)(m_default))) {                       \
+		WARN_PRINT_ONCE("Box3D: " m_name " has no Box3D equivalent and is ignored.");             \
+	}
+
 class Box3DBodyImpl3D;
 
 // Base for pin/hinge/slider joint wrappers. Box3D joints are created eagerly against two

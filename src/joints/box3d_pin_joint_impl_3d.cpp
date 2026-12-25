@@ -36,13 +36,15 @@ void Box3DPinJointImpl3D::set_param(Param p_param, real_t p_value) {
 	switch (p_param) {
 		case PhysicsServer3D::PIN_JOINT_DAMPING:
 			damping = p_value;
+			BOX3D_WARN_IGNORED(p_value, 1.0, "PinJoint3D's damping");
 			break;
 		case PhysicsServer3D::PIN_JOINT_BIAS:
 			bias = p_value;
+			BOX3D_WARN_IGNORED(p_value, 0.3, "PinJoint3D's bias");
 			break;
 		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
 			impulse_clamp = p_value;
-			WARN_PRINT_ONCE("Box3D: PinJoint3D's IMPULSE_CLAMP parameter has no Box3D equivalent and is ignored.");
+			BOX3D_WARN_IGNORED(p_value, 0.0, "PinJoint3D's impulse clamp");
 			break;
 		default:
 			break;

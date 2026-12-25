@@ -56,8 +56,7 @@ Box3D uses `sqrt(a * b)` for friction and `max(a, b)` for restitution. Godot's b
 
 Materials tuned against Godot's defaults will not feel the same, so a port usually needs its friction values revisited.
 
-## Ignored joint parameters
+## Joint tuning
 
-Godot's joint API exposes parameters Box3D has no equivalent for, including `HingeJoint3D`'s `LIMIT_RELAXATION` and `LIMIT_SOFTNESS`, `PinJoint3D`'s `IMPULSE_CLAMP`, and most of `SliderJoint3D`'s per-axis tuning (Box3D's prismatic joint is a pure 1-DOF slider).
-
-Setting one logs a warning and is ignored, rather than silently mapping onto something that behaves differently.
+Godot's joint API exposes parameters Box3D has no equivalent for: the bias, softness, relaxation, restitution and damping values, `PinJoint3D`'s `impulse_clamp`, and everything on `SliderJoint3D` except its linear limits.
+Changing one from its default logs a warning and is otherwise ignored.
