@@ -42,6 +42,7 @@ b3ShapeId create_box3d_shape(
 	def.userData = p_user_data;
 	def.filter = godot_to_b3_filter(p_layer, p_mask);
 	def.isSensor = p_is_sensor;
+	def.enableCustomFiltering = p_is_sensor;
 	// A concave shape may be a sensor, but never a sensor visitor (Box3D can't proxy it).
 	def.enableSensorEvents = p_is_sensor || !is_concave;
 	def.enableContactEvents = !p_is_sensor;

@@ -14,6 +14,12 @@
 
 namespace {
 constexpr int SUB_STEP_COUNT = 4;
+
+bool sensor_detects_shape(b3ShapeId p_sensor, b3ShapeId p_visitor, void* p_context) {
+	const auto* area = static_cast<Box3DAreaImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_sensor)));
+	const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_visitor));
+	return area->detects(*other);
+}
 } // namespace
 
 Box3DSpace3D::Box3DSpace3D() {
@@ -21,6 +27,7 @@ Box3DSpace3D::Box3DSpace3D() {
 	// With no task callbacks set, any count above 1 engages Box3D's internal scheduler.
 	def.workerCount = box3d_worker_count();
 	world_id = b3CreateWorld(&def);
+	b3World_SetCustomFilterCallback(world_id, &sensor_detects_shape, nullptr);
 
 	direct_state = memnew(Box3DPhysicsDirectSpaceState3D);
 	direct_state->set_space(this);
@@ -321,7 +328,7 @@ void Box3DSpace3D::_pull_sensor_events() {
 void Box3DSpace3D::_begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor) {
 	auto* area = static_cast<Box3DAreaImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_sensor)));
 	auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_visitor)));
-	if (area == nullptr || other == nullptr || other == area) {
+	if (area == nullptr || other == nullptr || other == area || !area->detects(*other)) {
 		return;
 	}
 

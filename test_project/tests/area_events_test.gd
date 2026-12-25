@@ -13,6 +13,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_pair("body masks area", 1, 2, StaticBody3D.new(), 4, 1)
+	_pair("area masks body", 1, 2, StaticBody3D.new(), 2, 4)
+	_pair("area masked by area", 1, 2, Area3D.new(), 4, 1)
+	var hidden: Area3D = Area3D.new()
+	hidden.monitorable = false
+	_pair("not monitorable", 1, 1, hidden, 1, 1)
+	var toggled: Area3D = Area3D.new()
+	_pair("monitorable toggled", 1, 1, toggled, 1, 1)
+	var masked: Area3D = _pair("mask cleared", 1, 1, StaticBody3D.new(), 1, 1)
 	var paused: Area3D = _pair("monitoring toggled", 1, 1, StaticBody3D.new(), 1, 1)
 
 	var multi: StaticBody3D = StaticBody3D.new()
@@ -21,12 +30,21 @@ func _run() -> void:
 	_add_shape(multi_area, BoxShape3D.new(), Vector3(2, 0, 0))
 
 	await _ticks(10)
+	_expect("body masks area", [])
+	_expect("area masks body", ["+body", "+0/0"])
+	_expect("area masked by area", [])
+	_expect("not monitorable", [])
+	_expect("monitorable toggled", ["+area"])
 	_expect("multi", ["+body", "+0/0", "+1/1"])
 
 	events.clear()
+	toggled.monitorable = false
+	masked.collision_mask = 0
 	paused.monitoring = false
 	multi.position.x += 2.0
 	await _ticks(10)
+	_expect("monitorable toggled", ["-area"])
+	_expect("mask cleared", ["-body", "-0/0"])
 	_expect("multi", ["+0/1", "-0/0", "-1/1"])
 
 	events.clear()

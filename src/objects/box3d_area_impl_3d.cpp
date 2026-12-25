@@ -114,6 +114,14 @@ void Box3DAreaImpl3D::set_area_monitor_callback(const Callable& p_callback) {
 	}
 }
 
+bool Box3DAreaImpl3D::detects(const Box3DShapedObjectImpl3D& p_other) const {
+	if ((collision_mask & p_other.get_collision_layer()) == 0) {
+		return false;
+	}
+	const auto* other_area = dynamic_cast<const Box3DAreaImpl3D*>(&p_other);
+	return other_area == nullptr || other_area->is_monitorable();
+}
+
 bool Box3DAreaImpl3D::add_overlap(const RID& p_other, uint64_t p_instance_id, bool p_is_area, int32_t p_other_shape, int32_t p_area_shape) {
 	Overlap& overlap = overlaps[p_other];
 	overlap.instance_id = p_instance_id;

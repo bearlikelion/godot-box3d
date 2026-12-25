@@ -86,6 +86,9 @@ public:
 
 	Vector3 compute_gravity(const Vector3& p_position) const;
 
+	// Whether this area's mask accepts the object. Unlike contacts, detection is one-way.
+	bool detects(const Box3DShapedObjectImpl3D& p_other) const;
+
 	struct ShapeOverlap {
 		int32_t other_shape = 0;
 		int32_t area_shape = 0;
