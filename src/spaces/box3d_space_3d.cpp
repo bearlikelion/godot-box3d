@@ -2,6 +2,7 @@
 
 #include "../joints/box3d_joint_impl_3d.hpp"
 #include "../misc/box3d_globals.hpp"
+#include "../misc/box3d_material.hpp"
 #include "../misc/box3d_shape_proxy.hpp"
 #include "../misc/type_conversions.hpp"
 #include "../objects/box3d_area_impl_3d.hpp"
@@ -31,6 +32,8 @@ bool collect_concave_shape(b3ShapeId p_shape_id, void* p_context) {
 
 Box3DSpace3D::Box3DSpace3D() {
 	b3WorldDef def = b3DefaultWorldDef();
+	def.frictionCallback = box3d_mix_friction;
+	def.restitutionCallback = box3d_mix_restitution;
 	// With no task callbacks set, any count above 1 engages Box3D's internal scheduler.
 	def.workerCount = box3d_worker_count();
 	box3d_apply_world_settings(def);
