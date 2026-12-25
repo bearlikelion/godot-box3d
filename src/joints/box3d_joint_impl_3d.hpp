@@ -55,6 +55,10 @@ public:
 	// changed, to (re)build the live b3JointId if both bodies now have a b3BodyId.
 	void rebuild();
 
+	int get_solver_priority() const { return solver_priority; }
+
+	void set_solver_priority(int p_priority) { solver_priority = p_priority; }
+
 protected:
 	Box3DJointImpl3D(Box3DBodyImpl3D* p_body_a, Box3DBodyImpl3D* p_body_b, const Transform3D& p_local_frame_a, const Transform3D& p_local_frame_b);
 
@@ -71,4 +75,5 @@ private:
 	Box3DBodyImpl3D* body_b = nullptr;
 	b3JointId joint_id = b3_nullJointId;
 	bool collision_disabled = false;
+	int solver_priority = 1;
 };

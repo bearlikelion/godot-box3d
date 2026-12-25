@@ -60,3 +60,4 @@ Materials tuned against Godot's defaults will not feel the same, so a port usual
 
 Godot's joint API exposes parameters Box3D has no equivalent for: the bias, softness, relaxation, restitution and damping values, `PinJoint3D`'s `impulse_clamp`, and everything on `SliderJoint3D` except its linear limits.
 Changing one from its default logs a warning and is otherwise ignored.
+`solver_priority` is stored but has no effect.

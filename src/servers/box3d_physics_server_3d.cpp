@@ -1157,11 +1157,16 @@ PhysicsServer3D::JointType Box3DPhysicsServer3D::_joint_get_type(const RID& p_jo
 }
 
 void Box3DPhysicsServer3D::_joint_set_solver_priority(const RID& p_joint, int32_t p_priority) {
-	// No Box3D equivalent.
+	// Box3D has no solver priority, so this is only kept for reading back.
+	Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	if (joint != nullptr) {
+		joint->set_solver_priority(p_priority);
+	}
 }
 
 int32_t Box3DPhysicsServer3D::_joint_get_solver_priority(const RID& p_joint) const {
-	return 0;
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_solver_priority() : 0;
 }
 
 void Box3DPhysicsServer3D::_joint_disable_collisions_between_bodies(const RID& p_joint, bool p_disable) {
