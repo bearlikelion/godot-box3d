@@ -129,9 +129,7 @@ public:
 
 	void set_axis_lock(PhysicsServer3D::BodyAxis p_axis, bool p_lock);
 
-	bool get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const;
-
-	void apply_axis_locks();
+	bool get_axis_lock(PhysicsServer3D::BodyAxis p_axis) const { return (locked_axes & p_axis) != 0; }
 
 	void apply_central_impulse(const Vector3& p_impulse);
 
@@ -204,7 +202,16 @@ protected:
 	void _shapes_changed() override { _refresh_mass_data(); }
 
 private:
+	static constexpr uint32_t LINEAR_AXES = PhysicsServer3D::BODY_AXIS_LINEAR_X | PhysicsServer3D::BODY_AXIS_LINEAR_Y | PhysicsServer3D::BODY_AXIS_LINEAR_Z;
+	static constexpr uint32_t ANGULAR_AXES = PhysicsServer3D::BODY_AXIS_ANGULAR_X | PhysicsServer3D::BODY_AXIS_ANGULAR_Y | PhysicsServer3D::BODY_AXIS_ANGULAR_Z;
+
+	static constexpr bool _is_single_axis(uint32_t p_axes) { return (p_axes & (p_axes - 1)) == 0; }
+
+	bool _is_rotation_fixed() const;
+
 	void _update_motion_locks();
+
+	void _hold_single_angular_lock();
 
 	void _sync_force_integration_settings();
 
@@ -239,12 +246,10 @@ private:
 	Vector3 initial_linear_velocity;
 	Vector3 initial_angular_velocity;
 
-	bool axis_lock_linear_x = false;
-	bool axis_lock_linear_y = false;
-	bool axis_lock_linear_z = false;
-	bool axis_lock_angular_x = false;
-	bool axis_lock_angular_y = false;
-	bool axis_lock_angular_z = false;
+	uint32_t locked_axes = 0;
+	b3JointId lock_joint_id = b3_nullJointId;
+	Quaternion lock_rotation;
+	real_t lock_drift = 0.0;
 
 	Vector3 constant_force;
 	Vector3 constant_torque;

@@ -45,6 +45,11 @@ Cast safe fractions back off by native linear slop and can differ from unsafe fr
 
 Passing one of those as the query shape returns no results. They work normally as targets in the world.
 
+## Locking a single angular axis is approximate
+
+Box3D can lock all rotation or leave one axis free, but it has no constraint that locks exactly one angular axis.
+That case is corrected once per physics step, so a body under steady contact torque can wobble by a fraction of a degree.
+
 ## Friction and restitution combine differently
 
 Box3D uses `sqrt(a * b)` for friction and `max(a, b)` for restitution. Godot's built-in physics uses `min(a, b)` and a clamped sum.

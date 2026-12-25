@@ -36,6 +36,14 @@ Box3DSpace3D::~Box3DSpace3D() {
 	}
 }
 
+b3BodyId Box3DSpace3D::get_world_anchor_body() {
+	if (B3_IS_NULL(world_anchor_body)) {
+		const b3BodyDef def = b3DefaultBodyDef();
+		world_anchor_body = b3CreateBody(world_id, &def);
+	}
+	return world_anchor_body;
+}
+
 double Box3DSpace3D::get_param(PhysicsServer3D::SpaceParameter p_param) const {
 	switch (p_param) {
 		case PhysicsServer3D::SPACE_PARAM_CONTACT_RECYCLE_RADIUS:
