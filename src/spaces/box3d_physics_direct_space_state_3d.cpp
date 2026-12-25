@@ -520,6 +520,11 @@ bool Box3DPhysicsDirectSpaceState3D::_cast_motion(
 	*p_closest_safe = motion_length > CMP_EPSILON ?
 			MAX(0.0f, context.fraction - B3_LINEAR_SLOP / motion_length) : context.fraction;
 	*p_closest_unsafe = context.fraction;
+	// Box3D stops shapes without a radius one linear slop short, but Godot expects the unsafe pose to touch.
+	const float approach = -b3Dot(context.normal, godot_to_b3(p_motion));
+	if (shape_proxy.get_proxy().radius < 2.0f * B3_LINEAR_SLOP && approach > CMP_EPSILON) {
+		*p_closest_unsafe = MIN(1.0f, context.fraction + 2.0f * B3_LINEAR_SLOP / approach);
+	}
 	return true;
 }
 
