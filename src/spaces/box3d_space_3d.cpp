@@ -14,8 +14,6 @@
 #include <box3d/box3d.h>
 
 namespace {
-constexpr int SUB_STEP_COUNT = 4;
-
 bool sensor_detects_shape(b3ShapeId p_sensor, b3ShapeId p_visitor, void* p_context) {
 	const auto* area = static_cast<Box3DAreaImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_sensor)));
 	const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_visitor));
@@ -35,6 +33,8 @@ Box3DSpace3D::Box3DSpace3D() {
 	b3WorldDef def = b3DefaultWorldDef();
 	// With no task callbacks set, any count above 1 engages Box3D's internal scheduler.
 	def.workerCount = box3d_worker_count();
+	box3d_apply_world_settings(def);
+	sub_step_count = box3d_sub_step_count();
 	world_id = b3CreateWorld(&def);
 	b3World_SetCustomFilterCallback(world_id, &sensor_detects_shape, nullptr);
 
@@ -78,7 +78,7 @@ double Box3DSpace3D::get_param(PhysicsServer3D::SpaceParameter p_param) const {
 		case PhysicsServer3D::SPACE_PARAM_BODY_TIME_TO_SLEEP:
 			return 0.5;
 		case PhysicsServer3D::SPACE_PARAM_SOLVER_ITERATIONS:
-			return SUB_STEP_COUNT;
+			return sub_step_count;
 		default:
 			return 0.0;
 	}
@@ -88,6 +88,9 @@ void Box3DSpace3D::set_param(PhysicsServer3D::SpaceParameter p_param, double p_v
 	switch (p_param) {
 		case PhysicsServer3D::SPACE_PARAM_CONTACT_RECYCLE_RADIUS:
 			b3World_SetContactRecycleDistance(world_id, (float)p_value);
+			break;
+		case PhysicsServer3D::SPACE_PARAM_SOLVER_ITERATIONS:
+			sub_step_count = MAX((int)p_value, 1);
 			break;
 		default:
 			// No direct Box3D equivalent for the remaining space parameters.
@@ -113,7 +116,7 @@ void Box3DSpace3D::step(float p_step) {
 	}
 	_step_joints(p_step);
 
-	b3World_Step(world_id, p_step, SUB_STEP_COUNT);
+	b3World_Step(world_id, p_step, sub_step_count);
 
 	_pull_body_events();
 	_pull_sensor_events();

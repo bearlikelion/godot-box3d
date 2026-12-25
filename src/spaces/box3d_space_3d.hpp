@@ -166,6 +166,7 @@ private:
 	PackedVector3Array debug_contacts;
 	LocalVector<b3ContactData> debug_contact_pairs;
 	int32_t max_debug_contacts = 0;
+	int32_t sub_step_count = 0;
 
 	float last_step = 0.0f;
 	bool active = false;

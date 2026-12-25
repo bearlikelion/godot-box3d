@@ -38,6 +38,21 @@ Box3D's internal tolerances (contact slop, speculative distance, AABB margins) a
 If your game uses another scale, set `physics/box3d/length_units_per_meter` to the number of units in a meter, for example `100` for centimeters.
 This also needs a restart.
 
+## Simulation settings
+
+These live under **Project Settings → Physics → Box3D** and apply the next time the project runs.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `simulation/sub_steps` | 4 | Solver sub-steps per physics tick; more is stiffer and slower |
+| `simulation/allow_sleep` | on | Lets resting bodies fall asleep |
+| `simulation/continuous_collision` | on | Stops fast bodies tunneling through static geometry |
+| `simulation/contact_hertz` | 30 | How quickly overlap is pushed out; high values can jitter |
+| `simulation/contact_damping_ratio` | 10 | Lower values separate overlaps faster but add energy |
+| `simulation/contact_push_speed` | 3 m/s | Cap on the speed used to push overlaps apart |
+| `simulation/bounce_velocity_threshold` | 1 m/s | Impacts slower than this do not bounce |
+| `limits/max_linear_velocity` | 400 m/s | Speed cap for every body |
+
 ## Platform support
 
 | Platform | Status |
