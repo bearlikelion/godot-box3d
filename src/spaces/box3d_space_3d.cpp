@@ -118,6 +118,7 @@ void Box3DSpace3D::step(float p_step) {
 	_pull_body_events();
 	_pull_sensor_events();
 	_pull_concave_overlaps();
+	_collect_debug_contacts();
 
 	// Manifold pointers are only valid until the next step, so cache contacts now.
 	for (Box3DBodyImpl3D* body : bodies) {
@@ -437,6 +438,41 @@ void Box3DSpace3D::restart_area_events(const Box3DAreaImpl3D& p_area, bool p_are
 			pair.area_shape = shapes.area_shape;
 			pair.other_is_area = p_areas;
 			pending_area_events.push_back({pair, PhysicsServer3D::AREA_BODY_ADDED});
+		}
+	}
+}
+
+void Box3DSpace3D::_collect_debug_contacts() {
+	debug_contacts.clear();
+	if (max_debug_contacts <= 0) {
+		return;
+	}
+	for (const Box3DBodyImpl3D* body : bodies) {
+		if (!body->has_body_id()) {
+			continue;
+		}
+		const int capacity = b3Body_GetContactCapacity(body->get_body_id());
+		debug_contact_pairs.resize(capacity);
+		const int count = b3Body_GetContactData(body->get_body_id(), debug_contact_pairs.ptr(), capacity);
+		for (int i = 0; i < count; i++) {
+			const b3ContactData& pair = debug_contact_pairs[i];
+			const b3BodyId body_a = b3Shape_GetBody(pair.shapeIdA);
+			// Both bodies list the same contact.
+			if (!B3_ID_EQUALS(body_a, body->get_body_id())) {
+				continue;
+			}
+			const b3Vec3 center_a = b3Body_GetWorldCenter(body_a);
+			const b3Vec3 center_b = b3Body_GetWorldCenter(b3Shape_GetBody(pair.shapeIdB));
+			for (int m = 0; m < pair.manifoldCount; m++) {
+				const b3Manifold& manifold = pair.manifolds[m];
+				for (int p = 0; p < manifold.pointCount; p++) {
+					if (debug_contacts.size() + 2 > max_debug_contacts) {
+						return;
+					}
+					debug_contacts.push_back(b3_to_godot(b3Add(center_a, manifold.points[p].anchorA)));
+					debug_contacts.push_back(b3_to_godot(b3Add(center_b, manifold.points[p].anchorB)));
+				}
+			}
 		}
 	}
 }

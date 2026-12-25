@@ -35,6 +35,7 @@ Box3D is worth trying because of where it came from. [Erin Catto](https://x.com/
 - Queries and contact results report per-shape indices for multi-shape bodies
 - Per-pair collision exceptions
 - Joints: pin, hinge, slider, cone twist, and `Generic6DOFJoint3D` with limits, motors, and springs
+- Contact points drawn with **Debug > Visible Collision Shapes**
 - Multithreaded solver: auto-detects physical cores, overridable via `physics/box3d/worker_count`
 
 ## What's left

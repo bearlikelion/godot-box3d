@@ -238,15 +238,21 @@ PhysicsDirectSpaceState3D* Box3DPhysicsServer3D::_space_get_direct_state(const R
 }
 
 void Box3DPhysicsServer3D::_space_set_debug_contacts(const RID& p_space, int32_t p_max_contacts) {
-	// Not implemented in v1 (no debug draw).
+	Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL(space);
+	space->set_max_debug_contacts(p_max_contacts);
 }
 
 PackedVector3Array Box3DPhysicsServer3D::_space_get_contacts(const RID& p_space) const {
-	return PackedVector3Array();
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL_V(space, PackedVector3Array());
+	return space->get_debug_contacts();
 }
 
 int32_t Box3DPhysicsServer3D::_space_get_contact_count(const RID& p_space) const {
-	return 0;
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL_V(space, 0);
+	return (int32_t)space->get_debug_contacts().size();
 }
 
 // --- Areas ---

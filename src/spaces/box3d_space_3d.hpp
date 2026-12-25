@@ -5,10 +5,12 @@
 #include <godot_cpp/templates/hash_set.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 
 #include <box3d/id.h>
+#include <box3d/types.h>
 
 using namespace godot;
 
@@ -67,6 +69,10 @@ public:
 
 	// Drops the area's queued events and reports everything it currently overlaps again.
 	void restart_area_events(const Box3DAreaImpl3D& p_area, bool p_areas);
+
+	void set_max_debug_contacts(int32_t p_count) { max_debug_contacts = p_count; }
+
+	const PackedVector3Array& get_debug_contacts() const { return debug_contacts; }
 
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then immediately drains every Box3D event array into the pending queues below.
@@ -138,6 +144,8 @@ private:
 
 	void _call_area_monitors();
 
+	void _collect_debug_contacts();
+
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;
 	b3BodyId world_anchor_body = b3_nullBodyId;
@@ -154,6 +162,10 @@ private:
 	LocalVector<SensorPairKey> previous_concave_overlaps;
 	LocalVector<b3ShapeId> concave_hits;
 	uint32_t step_count = 0;
+
+	PackedVector3Array debug_contacts;
+	LocalVector<b3ContactData> debug_contact_pairs;
+	int32_t max_debug_contacts = 0;
 
 	float last_step = 0.0f;
 	bool active = false;
