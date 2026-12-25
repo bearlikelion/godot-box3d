@@ -34,6 +34,8 @@ public:
 
 	virtual AABB get_aabb() const = 0;
 
+	virtual bool has_back_faces() const { return false; }
+
 	// p_local_proxy contains uninflated, shape-local points. The hull lives until
 	// the next shape data change or the resource's destruction.
 	const b3HullData* get_contact_query_hull(const b3ShapeProxy& p_local_proxy) const;

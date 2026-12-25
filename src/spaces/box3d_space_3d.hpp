@@ -65,6 +65,10 @@ public:
 
 	void unregister_area(Box3DAreaImpl3D* p_area) { areas.erase(p_area); }
 
+	bool has_back_faces() const { return back_face_shape_count > 0; }
+
+	void add_back_face_shapes(int32_t p_count) { back_face_shape_count += p_count; }
+
 	void add_stepped_joint(const RID& p_joint);
 
 	// Drops the area's queued events and reports everything it currently overlaps again.
@@ -172,6 +176,7 @@ private:
 	LocalVector<SensorPairKey> previous_concave_overlaps;
 	LocalVector<b3ShapeId> concave_hits;
 	uint32_t step_count = 0;
+	int32_t back_face_shape_count = 0;
 
 	PackedVector3Array debug_contacts;
 	LocalVector<b3ContactData> debug_contact_pairs;

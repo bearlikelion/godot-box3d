@@ -43,6 +43,7 @@ Cast safe fractions back off by native linear slop and can differ from unsafe fr
 `intersect_ray()` honors `hit_from_inside`; enabled inside hits report the ray origin and a zero normal.
 Concave ray hits return the original input triangle index, even though Box3D reorders its mesh triangles.
 Backface ray hits require both the query's `hit_back_faces` flag and the concave resource's `backface_collision` setting; heightmaps use the query flag.
+If two backfaces of the same shape are within 5 mm of each other along the ray, the farther one may be reported.
 These query flags do not make simulated concave contacts or character recovery two-sided.
 
 ## Shape queries need a convex query shape

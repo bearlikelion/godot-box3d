@@ -21,6 +21,8 @@ public:
 
 	AABB get_aabb() const override { return aabb; }
 
+	bool has_back_faces() const override { return true; }
+
 	const b3MeshData* get_mesh() const { return mesh; }
 
 	const PackedVector3Array& get_faces() const { return faces; }

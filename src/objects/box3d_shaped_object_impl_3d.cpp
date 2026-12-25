@@ -449,6 +449,7 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	p_instance.set_shape_id(shape_id);
 	if (B3_IS_NON_NULL(shape_id) && is_concave_shape(shape_id)) {
 		concave_shape_count++;
+		space->add_back_face_shapes(p_instance.get_shape()->has_back_faces() ? 1 : 0);
 	}
 }
 
@@ -456,6 +457,7 @@ void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_in
 	if (p_instance.has_shape_id()) {
 		if (is_concave_shape(p_instance.get_shape_id())) {
 			concave_shape_count--;
+			space->add_back_face_shapes(p_instance.get_shape()->has_back_faces() ? -1 : 0);
 		}
 		b3DestroyShape(p_instance.get_shape_id(), true);
 		p_instance.set_shape_id(b3_nullShapeId);
