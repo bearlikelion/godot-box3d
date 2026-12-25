@@ -53,6 +53,19 @@ These live under **Project Settings → Physics → Box3D** and apply the next t
 | `simulation/bounce_velocity_threshold` | 1 m/s | Impacts slower than this do not bounce |
 | `limits/max_linear_velocity` | 400 m/s | Speed cap for every body |
 
+## Box3D-only features
+
+A few Box3D features have no Godot API, so they are on a `Box3DPhysicsServer3D` singleton that only exists while this backend is running:
+
+```gdscript
+if Engine.has_singleton("Box3DPhysicsServer3D"):
+	var box3d: Object = Engine.get_singleton("Box3DPhysicsServer3D")
+	# radius, falloff distance, impulse per square meter facing the blast, optional collision mask
+	box3d.space_explode(get_world_3d().space, global_position, 3.0, 2.0, 10.0)
+```
+
+Call it from the physics thread if **Run on Separate Thread** is enabled.
+
 ## Platform support
 
 | Platform | Status |

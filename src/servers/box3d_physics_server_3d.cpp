@@ -27,14 +27,29 @@
 
 #include <box3d/box3d.h>
 
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/core/class_db.hpp>
+
 Box3DPhysicsServer3D* Box3DPhysicsServer3D::singleton = nullptr;
+
+namespace {
+const char* SINGLETON_NAME = "Box3DPhysicsServer3D";
+} // namespace
+
+void Box3DPhysicsServer3D::_bind_methods() {
+	ClassDB::bind_method(
+			D_METHOD("space_explode", "space", "position", "radius", "falloff", "impulse_per_area", "collision_mask"),
+			&Box3DPhysicsServer3D::space_explode, DEFVAL(UINT32_MAX));
+}
 
 Box3DPhysicsServer3D::Box3DPhysicsServer3D() {
 	singleton = this;
+	Engine::get_singleton()->register_singleton(SINGLETON_NAME, this);
 }
 
 Box3DPhysicsServer3D::~Box3DPhysicsServer3D() {
 	if (singleton == this) {
+		Engine::get_singleton()->unregister_singleton(SINGLETON_NAME);
 		singleton = nullptr;
 	}
 }
@@ -1477,4 +1492,16 @@ int32_t Box3DPhysicsServer3D::_get_process_info(PhysicsServer3D::ProcessInfo p_p
 		}
 	}
 	return total;
+}
+
+void Box3DPhysicsServer3D::space_explode(const RID& p_space, const Vector3& p_position, float p_radius, float p_falloff, float p_impulse_per_area, uint32_t p_collision_mask) {
+	const Box3DSpace3D* space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL(space);
+	b3ExplosionDef def = b3DefaultExplosionDef();
+	def.maskBits = p_collision_mask;
+	def.position = godot_to_b3(p_position);
+	def.radius = MAX(p_radius, 0.0f);
+	def.falloff = MAX(p_falloff, 0.0f);
+	def.impulsePerArea = p_impulse_per_area;
+	b3World_Explode(space->get_world_id(), &def);
 }

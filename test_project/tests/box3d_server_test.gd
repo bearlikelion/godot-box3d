@@ -18,12 +18,46 @@ func _initialize() -> void:
 func _run() -> void:
 	for setting: String in SETTINGS:
 		_check(ProjectSettings.has_setting("physics/box3d/" + setting), setting + " is a project setting")
+	_check(Engine.has_singleton("Box3DPhysicsServer3D"), "the Box3D server is an engine singleton")
+	if failures > 0:
+		quit(1)
+		return
+	var server: Object = Engine.get_singleton("Box3DPhysicsServer3D")
+
+	var near: RigidBody3D = _spawn(Vector3(2, 0, 0), 1)
+	var masked: RigidBody3D = _spawn(Vector3(-2, 0, 0), 2)
+	var far: RigidBody3D = _spawn(Vector3(20, 0, 0), 1)
+	await _ticks(2)
+	server.call("space_explode", root.world_3d.space, Vector3.ZERO, 3.0, 1.0, 5.0, 1)
+	await _ticks(2)
+	_check(near.linear_velocity.x > 1.0, "an explosion pushes a body in range away")
+	_check(masked.linear_velocity.is_zero_approx(), "an explosion skips layers outside its mask")
+	_check(far.linear_velocity.is_zero_approx(), "an explosion leaves bodies out of range alone")
 
 	if failures == 0:
 		print("RESULT: PASS - Box3D server extras work")
 	else:
 		print("RESULT: FAIL - ", failures, " server assertion(s) failed")
 	quit(1 if failures > 0 else 0)
+
+
+func _spawn(p_position: Vector3, p_layer: int) -> RigidBody3D:
+	var body: RigidBody3D = RigidBody3D.new()
+	body.position = p_position
+	body.collision_layer = p_layer
+	body.collision_mask = 0
+	body.gravity_scale = 0.0
+	body.can_sleep = false
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.shape = BoxShape3D.new()
+	body.add_child(collision)
+	root.add_child(body)
+	return body
+
+
+func _ticks(p_count: int) -> void:
+	for tick: int in p_count:
+		await physics_frame
 
 
 func _check(p_condition: bool, p_message: String) -> void:

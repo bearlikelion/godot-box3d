@@ -257,8 +257,11 @@ public:
 	bool _is_flushing_queries() const override;
 	int32_t _get_process_info(PhysicsServer3D::ProcessInfo p_process_info) override;
 
+	// Box3D features Godot has no API for, reached through the Box3DPhysicsServer3D singleton.
+	void space_explode(const RID& p_space, const Vector3& p_position, float p_radius, float p_falloff, float p_impulse_per_area, uint32_t p_collision_mask);
+
 protected:
-	static void _bind_methods() {}
+	static void _bind_methods();
 
 private:
 	Box3DShapedObjectImpl3D* _get_shaped_object(const RID& p_rid) const;
