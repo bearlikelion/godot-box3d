@@ -17,6 +17,11 @@
 
 namespace {
 
+bool is_concave_shape(b3ShapeId p_shape_id) {
+	const b3ShapeType type = b3Shape_GetType(p_shape_id);
+	return type == b3_meshShape || type == b3_heightShape;
+}
+
 // Builds and attaches a live b3ShapeId for the given shape instance, dispatching by
 // concrete Box3DShapeImpl3D subtype. p_is_sensor marks every shape on an area body as a
 // sensor (per the plan's area-bridging design). Returns b3_nullShapeId if the shape has no
@@ -409,10 +414,16 @@ void Box3DShapedObjectImpl3D::_create_shape_instance(Box3DShapeInstance3D& p_ins
 	}
 	const b3ShapeId shape_id = create_box3d_shape(body_id, p_instance, collision_layer, collision_mask, _is_sensor_body(), this, _get_shape_friction(), _get_shape_restitution());
 	p_instance.set_shape_id(shape_id);
+	if (B3_IS_NON_NULL(shape_id) && is_concave_shape(shape_id)) {
+		concave_shape_count++;
+	}
 }
 
 void Box3DShapedObjectImpl3D::_destroy_shape_instance(Box3DShapeInstance3D& p_instance) {
 	if (p_instance.has_shape_id()) {
+		if (is_concave_shape(p_instance.get_shape_id())) {
+			concave_shape_count--;
+		}
 		b3DestroyShape(p_instance.get_shape_id(), true);
 		p_instance.set_shape_id(b3_nullShapeId);
 	}

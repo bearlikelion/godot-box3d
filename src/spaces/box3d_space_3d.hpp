@@ -97,6 +97,7 @@ private:
 		int32_t other_shape = 0;
 		int32_t area_shape = 0;
 		bool other_is_area = false;
+		uint32_t seen_step = 0;
 	};
 
 	struct PendingAreaEvent {
@@ -128,7 +129,10 @@ private:
 
 	void _pull_sensor_events();
 
-	void _begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor);
+	// Box3D sensors never see mesh or height field shapes, so areas query for those.
+	void _pull_concave_overlaps();
+
+	bool _begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor);
 
 	void _end_overlap(const SensorPairKey& p_key);
 
@@ -146,6 +150,10 @@ private:
 
 	HashMap<SensorPairKey, SensorPair, SensorPairKey> sensor_pairs;
 	LocalVector<PendingAreaEvent> pending_area_events;
+	LocalVector<SensorPairKey> concave_overlaps;
+	LocalVector<SensorPairKey> previous_concave_overlaps;
+	LocalVector<b3ShapeId> concave_hits;
+	uint32_t step_count = 0;
 
 	float last_step = 0.0f;
 	bool active = false;

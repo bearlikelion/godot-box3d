@@ -1,13 +1,7 @@
+class_name AreaDetectsTrimeshBodyTest
 extends SceneTree
 
-# Initialise a scene with an Area3D and two StaticBody3D children: one convex
-# (BoxShape3D) and one concave (ConcavePolygonShape3D / trimesh).
-#
-# An Area3D reports convex bodies overlapping it, but a trimesh body is never a
-# sensor visitor in Box3D, so the area silently ignores it. This is a divergence
-# from current Godot/Jolt behaviour, where a ConcavePolygonShape3D StaticBody
-# triggers a body_entered signal on an Area3D on the first physics frame. This
-# test documents that small discrepancy.
+# Box3D sensors skip meshes, so the adapter queries for them.
 
 var frames: int = 0
 var convex_entered: bool = false
@@ -43,7 +37,7 @@ func _initialize() -> void:
 	convex.position = Vector3(-1.5, 0, 0)
 	root.add_child(convex)
 
-	# Behavior under test: a trimesh static body inside the area (must be ignored).
+	# Behavior under test: a trimesh static body inside the area.
 	var trimesh: StaticBody3D = StaticBody3D.new()
 	trimesh.name = "TrimeshBody"
 	var trimesh_shape: CollisionShape3D = CollisionShape3D.new()
@@ -59,11 +53,11 @@ func _process(_delta: float) -> bool:
 	frames += 1
 	if frames == 60:
 		print("ConvexBody entered=", convex_entered, "  TrimeshBody entered=", trimesh_entered)
-		if convex_entered and not trimesh_entered:
-			print("RESULT: PASS - area detected the convex body and ignored the trimesh body") # This is a divergence from Godot/Jolt
+		if convex_entered and trimesh_entered:
+			print("RESULT: PASS - area detected the convex and trimesh bodies")
 		elif not convex_entered:
 			print("RESULT: FAIL - control body not detected; test is broken, not the feature")
 		else:
-			print("RESULT: FAIL - area reported the trimesh body (should be ignored)")
+			print("RESULT: FAIL - area missed the trimesh body")
 		quit()
 	return false

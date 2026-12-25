@@ -24,6 +24,14 @@ func _run() -> void:
 	var masked: Area3D = _pair("mask cleared", 1, 1, StaticBody3D.new(), 1, 1)
 	var paused: Area3D = _pair("monitoring toggled", 1, 1, StaticBody3D.new(), 1, 1)
 
+	var mesh: Shape3D = BoxMesh.new().create_trimesh_shape()
+	var moved: StaticBody3D = StaticBody3D.new()
+	_pair("trimesh moved", 1, 1, moved, 1, 1, mesh)
+	var freed: StaticBody3D = StaticBody3D.new()
+	_pair("trimesh freed", 1, 1, freed, 1, 1, mesh)
+	_pair("trimesh masked", 1, 2, StaticBody3D.new(), 1, 1, mesh)
+	_pair("heightmap", 1, 1, StaticBody3D.new(), 1, 1, HeightMapShape3D.new())
+
 	var multi: StaticBody3D = StaticBody3D.new()
 	var multi_area: Area3D = _pair("multi", 1, 1, multi, 1, 1)
 	_add_shape(multi, BoxShape3D.new(), Vector3(2, 0, 0))
@@ -35,16 +43,25 @@ func _run() -> void:
 	_expect("area masked by area", [])
 	_expect("not monitorable", [])
 	_expect("monitorable toggled", ["+area"])
+	_expect("trimesh moved", ["+body", "+0/0"])
+	_expect("trimesh freed", ["+body", "+0/0"])
+	_expect("trimesh masked", [])
+	_expect("heightmap", ["+body", "+0/0"])
 	_expect("multi", ["+body", "+0/0", "+1/1"])
 
 	events.clear()
 	toggled.monitorable = false
 	masked.collision_mask = 0
 	paused.monitoring = false
+	moved.position.y = 20.0
+	freed.free()
 	multi.position.x += 2.0
 	await _ticks(10)
 	_expect("monitorable toggled", ["-area"])
 	_expect("mask cleared", ["-body", "-0/0"])
+	_expect("trimesh moved", ["-body", "-0/0"])
+	var freed_events: Array = events.get("trimesh freed", [])
+	_check(freed_events.has("-0/0"), "freeing a trimesh body reports its shape leaving")
 	_expect("multi", ["+0/1", "-0/0", "-1/1"])
 
 	events.clear()
@@ -61,7 +78,7 @@ func _run() -> void:
 
 func _pair(
 		p_key: String, p_area_layer: int, p_area_mask: int, p_other: CollisionObject3D,
-		p_layer: int, p_mask: int) -> Area3D:
+		p_layer: int, p_mask: int, p_shape: Shape3D = BoxShape3D.new()) -> Area3D:
 	next_x += SPACING
 	var area: Area3D = Area3D.new()
 	area.body_entered.connect(func(_body: Node3D) -> void: _log(p_key, "+body"))
@@ -75,7 +92,7 @@ func _pair(
 			func(_rid: RID, _body: Node3D, p_body_shape: int, p_area_shape: int) -> void:
 				_log(p_key, "-%d/%d" % [p_body_shape, p_area_shape]))
 	_place(area, BoxShape3D.new(), p_area_layer, p_area_mask)
-	_place(p_other, BoxShape3D.new(), p_layer, p_mask)
+	_place(p_other, p_shape, p_layer, p_mask)
 	return area
 
 

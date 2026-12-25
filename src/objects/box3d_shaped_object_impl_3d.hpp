@@ -63,6 +63,8 @@ public:
 
 	void set_space(Box3DSpace3D* p_space) override;
 
+	bool has_concave_shapes() const { return concave_shape_count > 0; }
+
 	// Rebuilds every live b3ShapeId for the current body (used after (re)attaching to a
 	// space, and after body type transitions that need shapes recreated).
 	void rebuild_shapes();
@@ -97,6 +99,7 @@ private:
 	void _destroy_shape_instance(Box3DShapeInstance3D& p_instance);
 
 	LocalVector<Box3DShapeInstance3D> shapes;
+	int32_t concave_shape_count = 0;
 
 	// Cached so the transform is available even while detached from a space (no body_id).
 	Transform3D cached_transform;

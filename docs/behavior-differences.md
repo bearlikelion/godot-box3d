@@ -19,13 +19,12 @@ Use it for character motion, which is its intended Godot use; use a finite conve
 An embedded ray endpoint still participates in overlap recovery when `collide_separation_ray` is false.
 That flag only gates the requested-motion cast for non-sliding rays; `slide_on_slope` rays also participate in casting.
 
-## `Area3D` does not detect trimesh or heightmap bodies
+## `Area3D` pays extra to detect trimesh and heightmap bodies
 
-In Box3D a concave shape (`ConcavePolygonShape3D`) or `HeightMapShape3D` can never act as a sensor *visitor*, by design, since testing an arbitrary mesh against a sensor is too expensive.
+Box3D sensors never report concave shapes, so the adapter runs its own overlap query for them.
+Every `Area3D` in a space that contains a trimesh or heightmap body costs one extra query per step, roughly a microsecond each.
 
-So an `Area3D` silently ignores a body whose shape is a trimesh or heightmap: no `body_entered` or `body_exited` fires for it. Godot's built-in physics and Jolt both report such a body on the first physics frame.
-
-If you need a body to be detected by an area, give it a convex shape. A trimesh may still be used *as* an `Area3D`'s own shape to detect convex bodies passing through it.
+An `Area3D` whose own shape is a trimesh or heightmap detects convex bodies only.
 
 ## Direct shape query contacts
 

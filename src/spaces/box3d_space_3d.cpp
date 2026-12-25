@@ -2,6 +2,7 @@
 
 #include "../joints/box3d_joint_impl_3d.hpp"
 #include "../misc/box3d_globals.hpp"
+#include "../misc/box3d_shape_proxy.hpp"
 #include "../misc/type_conversions.hpp"
 #include "../objects/box3d_area_impl_3d.hpp"
 #include "../objects/box3d_body_impl_3d.hpp"
@@ -19,6 +20,14 @@ bool sensor_detects_shape(b3ShapeId p_sensor, b3ShapeId p_visitor, void* p_conte
 	const auto* area = static_cast<Box3DAreaImpl3D*>(static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_sensor)));
 	const auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Shape_GetUserData(p_visitor));
 	return area->detects(*other);
+}
+
+bool collect_concave_shape(b3ShapeId p_shape_id, void* p_context) {
+	const b3ShapeType type = b3Shape_GetType(p_shape_id);
+	if (!b3Shape_IsSensor(p_shape_id) && (type == b3_meshShape || type == b3_heightShape)) {
+		static_cast<LocalVector<b3ShapeId>*>(p_context)->push_back(p_shape_id);
+	}
+	return true;
 }
 } // namespace
 
@@ -108,6 +117,7 @@ void Box3DSpace3D::step(float p_step) {
 
 	_pull_body_events();
 	_pull_sensor_events();
+	_pull_concave_overlaps();
 
 	// Manifold pointers are only valid until the next step, so cache contacts now.
 	for (Box3DBodyImpl3D* body : bodies) {
@@ -325,11 +335,59 @@ void Box3DSpace3D::_pull_sensor_events() {
 	}
 }
 
-void Box3DSpace3D::_begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor) {
+void Box3DSpace3D::_pull_concave_overlaps() {
+	SWAP(concave_overlaps, previous_concave_overlaps);
+	concave_overlaps.clear();
+	step_count++;
+
+	bool has_concave_bodies = false;
+	for (const Box3DBodyImpl3D* body : bodies) {
+		if (body->has_concave_shapes()) {
+			has_concave_bodies = true;
+			break;
+		}
+	}
+	if (!has_concave_bodies && previous_concave_overlaps.is_empty()) {
+		return;
+	}
+
+	for (const Box3DAreaImpl3D* area : areas) {
+		const Transform3D area_transform = area->get_transform();
+		for (int32_t i = 0; i < area->get_shape_count(); i++) {
+			if (!area->has_shape_id(i)) {
+				continue;
+			}
+			const Box3DShapeProxy3D proxy(area->get_shape(i), area_transform * area->get_shape_transform(i));
+			if (!proxy.is_supported()) {
+				continue;
+			}
+			concave_hits.clear();
+			b3World_OverlapShape(world_id, b3Pos_zero, &proxy.get_proxy(),
+					godot_to_b3_query_filter(area->get_collision_mask()), &collect_concave_shape, &concave_hits);
+			for (const b3ShapeId& hit : concave_hits) {
+				const SensorPairKey key{b3StoreShapeId(area->get_shape_id(i)), b3StoreShapeId(hit)};
+				if (!sensor_pairs.has(key) && !_begin_overlap(key, area->get_shape_id(i), hit)) {
+					continue;
+				}
+				sensor_pairs[key].seen_step = step_count;
+				concave_overlaps.push_back(key);
+			}
+		}
+	}
+
+	for (const SensorPairKey& key : previous_concave_overlaps) {
+		const SensorPair* pair = sensor_pairs.getptr(key);
+		if (pair != nullptr && pair->seen_step != step_count) {
+			_end_overlap(key);
+		}
+	}
+}
+
+bool Box3DSpace3D::_begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor) {
 	auto* area = static_cast<Box3DAreaImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_sensor)));
 	auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_visitor)));
 	if (area == nullptr || other == nullptr || other == area || !area->detects(*other)) {
-		return;
+		return false;
 	}
 
 	SensorPair pair;
@@ -344,6 +402,7 @@ void Box3DSpace3D::_begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor
 	if (area->add_overlap(pair.other, pair.other_instance_id, pair.other_is_area, pair.other_shape, pair.area_shape)) {
 		pending_area_events.push_back({pair, PhysicsServer3D::AREA_BODY_ADDED});
 	}
+	return true;
 }
 
 void Box3DSpace3D::_end_overlap(const SensorPairKey& p_key) {
