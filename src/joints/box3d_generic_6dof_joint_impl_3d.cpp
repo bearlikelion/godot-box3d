@@ -668,3 +668,23 @@ void Box3DGeneric6DOFJointImpl3D::set_flag(Vector3::Axis p_axis, Flag p_flag, bo
 	_change_axis(p_axis, linear);
 	_change_axis(ANGULAR + p_axis, angular);
 }
+
+Vector3 Box3DGeneric6DOFJointImpl3D::get_applied_force() const {
+	Vector3 total = Box3DJointImpl3D::get_applied_force();
+	for (const b3JointId& part : parts) {
+		if (b3Joint_IsValid(part)) {
+			total += b3_to_godot(b3Joint_GetConstraintForce(part));
+		}
+	}
+	return total;
+}
+
+Vector3 Box3DGeneric6DOFJointImpl3D::get_applied_torque() const {
+	Vector3 total = Box3DJointImpl3D::get_applied_torque();
+	for (const b3JointId& part : parts) {
+		if (b3Joint_IsValid(part)) {
+			total += b3_to_godot(b3Joint_GetConstraintTorque(part));
+		}
+	}
+	return total;
+}

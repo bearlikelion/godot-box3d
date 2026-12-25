@@ -259,6 +259,8 @@ public:
 
 	// Box3D features Godot has no API for, reached through the Box3DPhysicsServer3D singleton.
 	void space_explode(const RID& p_space, const Vector3& p_position, float p_radius, float p_falloff, float p_impulse_per_area, uint32_t p_collision_mask);
+	Vector3 joint_get_applied_force(const RID& p_joint) const;
+	Vector3 joint_get_applied_torque(const RID& p_joint) const;
 
 protected:
 	static void _bind_methods();

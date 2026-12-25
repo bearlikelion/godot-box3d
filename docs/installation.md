@@ -62,9 +62,11 @@ if Engine.has_singleton("Box3DPhysicsServer3D"):
 	var box3d: Object = Engine.get_singleton("Box3DPhysicsServer3D")
 	# radius, falloff distance, impulse per square meter facing the blast, optional collision mask
 	box3d.space_explode(get_world_3d().space, global_position, 3.0, 2.0, 10.0)
+	var force: Vector3 = box3d.joint_get_applied_force(%Hinge.get_rid())
+	var torque: Vector3 = box3d.joint_get_applied_torque(%Hinge.get_rid())
 ```
 
-Call it from the physics thread if **Run on Separate Thread** is enabled.
+Call these from the physics thread if **Run on Separate Thread** is enabled.
 
 ## Platform support
 

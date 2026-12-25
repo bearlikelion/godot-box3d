@@ -30,6 +30,10 @@ public:
 
 	void pre_step(float p_step) override;
 
+	Vector3 get_applied_force() const override;
+
+	Vector3 get_applied_torque() const override;
+
 protected:
 	b3JointId _create_joint_id(b3WorldId p_world_id, b3BodyId p_body_a, b3BodyId p_body_b, b3Transform p_local_frame_a, b3Transform p_local_frame_b) override;
 

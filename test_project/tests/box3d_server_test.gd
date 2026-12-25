@@ -34,6 +34,26 @@ func _run() -> void:
 	_check(masked.linear_velocity.is_zero_approx(), "an explosion skips layers outside its mask")
 	_check(far.linear_velocity.is_zero_approx(), "an explosion leaves bodies out of range alone")
 
+	for joint: Joint3D in [PinJoint3D.new(), Generic6DOFJoint3D.new()]:
+		var anchor: StaticBody3D = StaticBody3D.new()
+		anchor.position = Vector3(0, 40, 0)
+		root.add_child(anchor)
+		var hung: RigidBody3D = _spawn(anchor.position, 1)
+		hung.mass = 3.0
+		hung.gravity_scale = 1.0
+		joint.position = anchor.position
+		joint.node_a = anchor.get_path()
+		joint.node_b = hung.get_path()
+		root.add_child(joint)
+		await _ticks(30)
+		var force: Vector3 = server.call("joint_get_applied_force", joint.get_rid())
+		var newtons: float = force.length()
+		_check(
+				absf(newtons - 29.4) < 0.5,
+				"%s carries the body's weight (%.2f)" % [joint.get_class(), newtons])
+		hung.free()
+		joint.free()
+
 	if failures == 0:
 		print("RESULT: PASS - Box3D server extras work")
 	else:

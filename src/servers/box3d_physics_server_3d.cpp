@@ -40,6 +40,8 @@ void Box3DPhysicsServer3D::_bind_methods() {
 	ClassDB::bind_method(
 			D_METHOD("space_explode", "space", "position", "radius", "falloff", "impulse_per_area", "collision_mask"),
 			&Box3DPhysicsServer3D::space_explode, DEFVAL(UINT32_MAX));
+	ClassDB::bind_method(D_METHOD("joint_get_applied_force", "joint"), &Box3DPhysicsServer3D::joint_get_applied_force);
+	ClassDB::bind_method(D_METHOD("joint_get_applied_torque", "joint"), &Box3DPhysicsServer3D::joint_get_applied_torque);
 }
 
 Box3DPhysicsServer3D::Box3DPhysicsServer3D() {
@@ -1504,4 +1506,14 @@ void Box3DPhysicsServer3D::space_explode(const RID& p_space, const Vector3& p_po
 	def.falloff = MAX(p_falloff, 0.0f);
 	def.impulsePerArea = p_impulse_per_area;
 	b3World_Explode(space->get_world_id(), &def);
+}
+
+Vector3 Box3DPhysicsServer3D::joint_get_applied_force(const RID& p_joint) const {
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_applied_force() : Vector3();
+}
+
+Vector3 Box3DPhysicsServer3D::joint_get_applied_torque(const RID& p_joint) const {
+	const Box3DJointImpl3D* joint = joint_owner.get_or_null(p_joint);
+	return joint != nullptr ? joint->get_applied_torque() : Vector3();
 }

@@ -96,3 +96,11 @@ void Box3DJointImpl3D::_destroy_joint_id() {
 	}
 	joint_id = b3_nullJointId;
 }
+
+Vector3 Box3DJointImpl3D::get_applied_force() const {
+	return has_joint_id() ? b3_to_godot(b3Joint_GetConstraintForce(joint_id)) : Vector3();
+}
+
+Vector3 Box3DJointImpl3D::get_applied_torque() const {
+	return has_joint_id() ? b3_to_godot(b3Joint_GetConstraintTorque(joint_id)) : Vector3();
+}

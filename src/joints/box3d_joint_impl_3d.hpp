@@ -62,6 +62,10 @@ public:
 	// changed, to (re)build the live b3JointId if both bodies now have a b3BodyId.
 	void rebuild();
 
+	virtual Vector3 get_applied_force() const;
+
+	virtual Vector3 get_applied_torque() const;
+
 	int get_solver_priority() const { return solver_priority; }
 
 	void set_solver_priority(int p_priority) { solver_priority = p_priority; }
