@@ -80,6 +80,8 @@ protected:
 
 	void _destroy_joint_id();
 
+	void _wake_bodies();
+
 	Transform3D local_frame_a;
 	Transform3D local_frame_b;
 
