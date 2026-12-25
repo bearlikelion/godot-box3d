@@ -6,6 +6,11 @@
 
 #include <box3d/box3d.h>
 
+b3Quat b3_joint_axis_to_z(int p_axis) {
+	constexpr b3Quat ROTATIONS[3] = {{{0.5f, 0.5f, 0.5f}, 0.5f}, {{-0.5f, -0.5f, -0.5f}, 0.5f}, {{0.0f, 0.0f, 0.0f}, 1.0f}};
+	return ROTATIONS[p_axis];
+}
+
 Box3DJointImpl3D::Box3DJointImpl3D(
 		Box3DBodyImpl3D* p_body_a,
 		Box3DBodyImpl3D* p_body_b,
@@ -39,7 +44,8 @@ void Box3DJointImpl3D::set_local_frame_a(const Transform3D& p_frame) {
 	}
 	local_frame_a = p_frame;
 	if (has_joint_id()) {
-		b3Joint_SetLocalFrameA(get_joint_id(), godot_to_b3_transform(p_frame));
+		const b3Transform frame = godot_to_b3_transform(p_frame);
+		body_b != nullptr ? b3Joint_SetLocalFrameA(joint_id, frame) : b3Joint_SetLocalFrameB(joint_id, frame);
 	}
 }
 
@@ -49,20 +55,18 @@ void Box3DJointImpl3D::set_local_frame_b(const Transform3D& p_frame) {
 	}
 	local_frame_b = p_frame;
 	if (has_joint_id()) {
-		b3Joint_SetLocalFrameB(get_joint_id(), godot_to_b3_transform(p_frame));
+		const b3Transform frame = godot_to_b3_transform(p_frame);
+		body_b != nullptr ? b3Joint_SetLocalFrameB(joint_id, frame) : b3Joint_SetLocalFrameA(joint_id, frame);
 	}
 }
 
 void Box3DJointImpl3D::rebuild() {
 	_destroy_joint_id();
 
-	if (body_a == nullptr || body_b == nullptr) {
+	if (body_a == nullptr || !body_a->has_body_id() || body_a->get_space() == nullptr) {
 		return;
 	}
-	if (!body_a->has_body_id() || !body_b->has_body_id()) {
-		return;
-	}
-	if (body_a->get_space() == nullptr) {
+	if (body_b != nullptr && (!body_b->has_body_id() || body_b->get_space() != body_a->get_space())) {
 		return;
 	}
 
@@ -70,7 +74,12 @@ void Box3DJointImpl3D::rebuild() {
 	const b3Transform frame_b = godot_to_b3_transform(local_frame_b);
 	const b3WorldId world_id = body_a->get_space()->get_world_id();
 
-	joint_id = _create_joint_id(world_id, body_a->get_body_id(), body_b->get_body_id(), frame_a, frame_b);
+	if (body_b != nullptr) {
+		joint_id = _create_joint_id(world_id, body_a->get_body_id(), body_b->get_body_id(), frame_a, frame_b);
+	} else {
+		// Like Jolt, the world stands in for node A, which decides the direction of limits and motors.
+		joint_id = _create_joint_id(world_id, body_a->get_space()->get_world_anchor_body(), body_a->get_body_id(), frame_b, frame_a);
+	}
 
 	if (has_joint_id()) {
 		b3Joint_SetCollideConnected(joint_id, !collision_disabled);

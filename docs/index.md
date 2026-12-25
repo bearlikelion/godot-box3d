@@ -34,12 +34,11 @@ Box3D is worth trying because of where it came from. [Erin Catto](https://x.com/
 - Contact monitoring, so `RigidBody3D` reports real contact points, normals, and impulses
 - Queries and contact results report per-shape indices for multi-shape bodies
 - Per-pair collision exceptions
-- Joints: pin, hinge, and slider (pin anchors can be moved after creation)
+- Joints: pin, hinge, slider, and cone twist (pin anchors can be moved after creation)
 - Multithreaded solver: auto-detects physical cores, overridable via `physics/box3d/worker_count`
 
 ## What's left
 
-- ConeTwist joints
 - `Generic6DOFJoint3D` (Box3D has no per-axis lock/limit/motor constraint, so there is no faithful mapping)
 - `SoftBody3D`
 - Solver profiling

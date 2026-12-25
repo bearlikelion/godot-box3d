@@ -13,7 +13,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for check: Callable in [_check_pin_swings, _check_hinge_direction]:
+	for check: Callable in [
+		_check_pin_swings, _check_hinge_direction, _check_cone_twist,
+		_check_freed_body.bind(ConeTwistJoint3D.new(), "swing_span"),
+	]:
 		_start(check)
 	while pending > 0:
 		await physics_frame
@@ -57,6 +60,32 @@ func _check_hinge_direction() -> void:
 	_near(body.rotation.z, 0.75, 0.03, "the lower hinge limit stops counterclockwise rotation")
 	await _push(body, Vector3(0, 0, -2))
 	_near(body.rotation.z, -0.25, 0.03, "the upper hinge limit stops clockwise rotation")
+
+
+func _check_cone_twist() -> void:
+	var cone: ConeTwistJoint3D = ConeTwistJoint3D.new()
+	cone.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, 0.5)
+	cone.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, 0.8)
+	var body: RigidBody3D = _attach(cone)
+	await _push(body, Vector3(2, 0, 0))
+	_near(body.rotation.x, 0.8, 0.03, "twist span limits rotation about the joint's X axis")
+	body.angular_velocity = Vector3.ZERO
+	body.rotation = Vector3.ZERO
+	await _push(body, Vector3(0, 2, 0))
+	_near(body.rotation.y, 0.5, 0.03, "swing span limits rotation away from the joint's X axis")
+	_near(body.position.distance_to(cone.position), 0.0, 0.01, "a cone twist joint holds its anchor")
+
+
+func _check_freed_body(p_joint: Joint3D, p_property: String) -> void:
+	var body: RigidBody3D = _attach(p_joint)
+	await _ticks(5)
+	body.free()
+	p_joint.set(p_property, 0.4)
+	await _ticks(5)
+	p_joint.set(p_property, 0.2)
+	p_joint.free()
+	await _ticks(5)
+	_check(true, "a joint can be changed and freed after its body")
 
 
 func _attach(p_joint: Joint3D, p_offset: Vector3 = Vector3.ZERO) -> RigidBody3D:

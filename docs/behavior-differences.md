@@ -61,3 +61,9 @@ Materials tuned against Godot's defaults will not feel the same, so a port usual
 Godot's joint API exposes parameters Box3D has no equivalent for: the bias, softness, relaxation, restitution and damping values, `PinJoint3D`'s `impulse_clamp`, and everything on `SliderJoint3D` except its linear limits.
 Changing one from its default logs a warning and is otherwise ignored.
 `solver_priority` is stored but has no effect.
+
+When a `ConeTwistJoint3D` has one of its two nodes left empty, the world takes the place of node A, as it does in Jolt by default.
+Godot Physics puts the world in place of node B, which reverses the joint's limits and motors.
+The other joints need both nodes.
+
+`ConeTwistJoint3D` treats a swing span above 90 degrees as unlimited, because Box3D's cone limit stops there.

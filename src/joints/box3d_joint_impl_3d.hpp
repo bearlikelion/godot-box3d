@@ -5,6 +5,7 @@
 #include <godot_cpp/variant/transform3d.hpp>
 
 #include <box3d/id.h>
+#include <box3d/math_functions.h>
 
 using namespace godot;
 
@@ -13,9 +14,12 @@ using namespace godot;
 		WARN_PRINT_ONCE("Box3D: " m_name " has no Box3D equivalent and is ignored.");             \
 	}
 
+// Turns a joint frame's local Z onto the given axis.
+b3Quat b3_joint_axis_to_z(int p_axis);
+
 class Box3DBodyImpl3D;
 
-// Base for pin/hinge/slider joint wrappers. Box3D joints are created eagerly against two
+// Base for joint wrappers. Box3D joints are created eagerly against two
 // live b3BodyIds (unlike Godot's PhysicsServer3D API, which allows _joint_make_* to be
 // called with bodies that may not yet be attached to a space) so, similar to
 // Box3DShapedObjectImpl3D, the b3JointId is only created once both bodies have a valid
