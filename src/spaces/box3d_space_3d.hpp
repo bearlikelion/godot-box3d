@@ -65,6 +65,9 @@ public:
 
 	void add_stepped_joint(const RID& p_joint);
 
+	// Drops the area's queued events and reports everything it currently overlaps again.
+	void restart_area_events(const Box3DAreaImpl3D& p_area, bool p_areas);
+
 	// Applies area gravity/damp overrides + constant-force accumulators, steps the world,
 	// then immediately drains every Box3D event array into the pending queues below.
 	void step(float p_step);
@@ -87,11 +90,18 @@ public:
 	AreaOverrides compute_area_overrides(Box3DBodyImpl3D* p_body) const;
 
 private:
-	struct PendingAreaEvent {
-		Callable callback;
-		PhysicsServer3D::AreaBodyStatus status = PhysicsServer3D::AREA_BODY_ADDED;
-		RID other_rid;
+	struct SensorPair {
+		RID area;
+		RID other;
 		uint64_t other_instance_id = 0;
+		int32_t other_shape = 0;
+		int32_t area_shape = 0;
+		bool other_is_area = false;
+	};
+
+	struct PendingAreaEvent {
+		SensorPair pair;
+		PhysicsServer3D::AreaBodyStatus status = PhysicsServer3D::AREA_BODY_ADDED;
 	};
 
 	// End events can name shapes that were already destroyed, so pairs are resolved from begin time.
@@ -108,13 +118,6 @@ private:
 		}
 	};
 
-	struct SensorPair {
-		RID area;
-		RID other;
-		uint64_t other_instance_id = 0;
-		bool other_is_area = false;
-	};
-
 	void _call_body_queries();
 
 	void _apply_area_overrides();
@@ -125,10 +128,11 @@ private:
 
 	void _pull_sensor_events();
 
-	void _queue_area_event(
-			const Box3DAreaImpl3D& p_area,
-			const SensorPair& p_pair,
-			PhysicsServer3D::AreaBodyStatus p_status);
+	void _begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor);
+
+	void _end_overlap(const SensorPairKey& p_key);
+
+	void _call_area_monitors();
 
 	RID rid;
 	b3WorldId world_id = b3_nullWorldId;

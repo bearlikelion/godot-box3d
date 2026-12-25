@@ -306,61 +306,73 @@ void Box3DSpace3D::_pull_sensor_events() {
 
 	for (int i = 0; i < events.beginCount; i++) {
 		const b3SensorBeginTouchEvent& event = events.beginEvents[i];
-		if (!b3Shape_IsValid(event.sensorShapeId) || !b3Shape_IsValid(event.visitorShapeId)) {
-			continue;
-		}
-		const b3BodyId sensor_body_id = b3Shape_GetBody(event.sensorShapeId);
-		const b3BodyId visitor_body_id = b3Shape_GetBody(event.visitorShapeId);
-		auto* area = static_cast<Box3DAreaImpl3D*>(b3Body_GetUserData(sensor_body_id));
-		auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(visitor_body_id));
-		if (area == nullptr || other == nullptr || other == area) {
-			continue;
-		}
-
-		SensorPair pair;
-		pair.area = area->get_rid();
-		pair.other = other->get_rid();
-		pair.other_instance_id = other->get_instance_id();
-		pair.other_is_area = dynamic_cast<Box3DAreaImpl3D*>(other) != nullptr;
-		sensor_pairs.insert({b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)}, pair);
-
-		if (area->add_overlap(pair.other)) {
-			_queue_area_event(*area, pair, PhysicsServer3D::AREA_BODY_ADDED);
+		if (b3Shape_IsValid(event.sensorShapeId) && b3Shape_IsValid(event.visitorShapeId)) {
+			_begin_overlap({b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)},
+					event.sensorShapeId, event.visitorShapeId);
 		}
 	}
 
 	for (int i = 0; i < events.endCount; i++) {
 		const b3SensorEndTouchEvent& event = events.endEvents[i];
-		const SensorPairKey key{b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)};
-		const SensorPair* pair = sensor_pairs.getptr(key);
-		if (pair == nullptr) {
-			continue;
-		}
-
-		Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair->area);
-		if (area != nullptr && area->remove_overlap(pair->other)) {
-			_queue_area_event(*area, *pair, PhysicsServer3D::AREA_BODY_REMOVED);
-		}
-		sensor_pairs.erase(key);
+		_end_overlap({b3StoreShapeId(event.sensorShapeId), b3StoreShapeId(event.visitorShapeId)});
 	}
 }
 
-void Box3DSpace3D::_queue_area_event(
-		const Box3DAreaImpl3D& p_area,
-		const SensorPair& p_pair,
-		PhysicsServer3D::AreaBodyStatus p_status) {
-	const Callable& callback =
-			p_pair.other_is_area ? p_area.get_area_monitor_callback() : p_area.get_body_monitor_callback();
-	if (!callback.is_valid()) {
+void Box3DSpace3D::_begin_overlap(const SensorPairKey& p_key, b3ShapeId p_sensor, b3ShapeId p_visitor) {
+	auto* area = static_cast<Box3DAreaImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_sensor)));
+	auto* other = static_cast<Box3DShapedObjectImpl3D*>(b3Body_GetUserData(b3Shape_GetBody(p_visitor)));
+	if (area == nullptr || other == nullptr || other == area) {
 		return;
 	}
 
-	PendingAreaEvent event;
-	event.callback = callback;
-	event.status = p_status;
-	event.other_rid = p_pair.other;
-	event.other_instance_id = p_pair.other_instance_id;
-	pending_area_events.push_back(event);
+	SensorPair pair;
+	pair.area = area->get_rid();
+	pair.other = other->get_rid();
+	pair.other_instance_id = other->get_instance_id();
+	pair.other_shape = other->find_shape_index(p_visitor);
+	pair.area_shape = area->find_shape_index(p_sensor);
+	pair.other_is_area = dynamic_cast<Box3DAreaImpl3D*>(other) != nullptr;
+	sensor_pairs.insert(p_key, pair);
+
+	if (area->add_overlap(pair.other, pair.other_instance_id, pair.other_is_area, pair.other_shape, pair.area_shape)) {
+		pending_area_events.push_back({pair, PhysicsServer3D::AREA_BODY_ADDED});
+	}
+}
+
+void Box3DSpace3D::_end_overlap(const SensorPairKey& p_key) {
+	const SensorPair* pair = sensor_pairs.getptr(p_key);
+	if (pair == nullptr) {
+		return;
+	}
+	Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(pair->area);
+	if (area != nullptr && area->remove_overlap(pair->other, pair->other_shape, pair->area_shape)) {
+		pending_area_events.push_back({*pair, PhysicsServer3D::AREA_BODY_REMOVED});
+	}
+	sensor_pairs.erase(p_key);
+}
+
+void Box3DSpace3D::restart_area_events(const Box3DAreaImpl3D& p_area, bool p_areas) {
+	for (uint32_t i = pending_area_events.size(); i > 0; i--) {
+		const SensorPair& pair = pending_area_events[i - 1].pair;
+		if (pair.area == p_area.get_rid() && pair.other_is_area == p_areas) {
+			pending_area_events.remove_at(i - 1);
+		}
+	}
+	for (const KeyValue<RID, Box3DAreaImpl3D::Overlap>& overlap : p_area.get_overlaps()) {
+		if (overlap.value.is_area != p_areas) {
+			continue;
+		}
+		for (const Box3DAreaImpl3D::ShapeOverlap& shapes : overlap.value.shapes) {
+			SensorPair pair;
+			pair.area = p_area.get_rid();
+			pair.other = overlap.key;
+			pair.other_instance_id = overlap.value.instance_id;
+			pair.other_shape = shapes.other_shape;
+			pair.area_shape = shapes.area_shape;
+			pair.other_is_area = p_areas;
+			pending_area_events.push_back({pair, PhysicsServer3D::AREA_BODY_ADDED});
+		}
+	}
 }
 
 // Mirrors GodotBody3D::call_queries: force integration then state sync, back to back, so a
@@ -420,17 +432,33 @@ void Box3DSpace3D::flush_queries() {
 
 	_call_body_queries();
 
-	for (const PendingAreaEvent& event : pending_area_events) {
+	_call_area_monitors();
+
+	flushing_queries = false;
+}
+
+void Box3DSpace3D::_call_area_monitors() {
+	// Callbacks can queue more events, which wait for the next flush.
+	LocalVector<PendingAreaEvent> events;
+	SWAP(events, pending_area_events);
+
+	for (const PendingAreaEvent& event : events) {
+		const Box3DAreaImpl3D* area = Box3DPhysicsServer3D::get_singleton()->get_area(event.pair.area);
+		if (area == nullptr) {
+			continue;
+		}
+		const Callable callback =
+				event.pair.other_is_area ? area->get_area_monitor_callback() : area->get_body_monitor_callback();
+		if (!callback.is_valid()) {
+			continue;
+		}
 		Array arguments;
 		arguments.resize(5);
 		arguments[0] = event.status;
-		arguments[1] = event.other_rid;
-		arguments[2] = event.other_instance_id;
-		arguments[3] = 0;
-		arguments[4] = 0;
-		event.callback.callv(arguments);
+		arguments[1] = event.pair.other;
+		arguments[2] = event.pair.other_instance_id;
+		arguments[3] = event.pair.other_shape;
+		arguments[4] = event.pair.area_shape;
+		callback.callv(arguments);
 	}
-	pending_area_events.clear();
-
-	flushing_queries = false;
 }

@@ -1,6 +1,7 @@
 #include "box3d_area_impl_3d.hpp"
 
 #include "../misc/type_conversions.hpp"
+#include "../spaces/box3d_space_3d.hpp"
 
 #include <box3d/box3d.h>
 
@@ -99,24 +100,52 @@ Vector3 Box3DAreaImpl3D::compute_gravity(const Vector3& p_position) const {
 	return to_center.normalized() * strength;
 }
 
-bool Box3DAreaImpl3D::add_overlap(const RID& p_other) {
-	int32_t* count = overlaps.getptr(p_other);
-	if (count == nullptr) {
-		overlaps.insert(p_other, 1);
-		return true;
+void Box3DAreaImpl3D::set_body_monitor_callback(const Callable& p_callback) {
+	body_monitor_callback = p_callback;
+	if (space != nullptr) {
+		space->restart_area_events(*this, false);
 	}
-	(*count)++;
-	return false;
 }
 
-bool Box3DAreaImpl3D::remove_overlap(const RID& p_other) {
-	int32_t* count = overlaps.getptr(p_other);
-	if (count == nullptr) {
+void Box3DAreaImpl3D::set_area_monitor_callback(const Callable& p_callback) {
+	area_monitor_callback = p_callback;
+	if (space != nullptr) {
+		space->restart_area_events(*this, true);
+	}
+}
+
+bool Box3DAreaImpl3D::add_overlap(const RID& p_other, uint64_t p_instance_id, bool p_is_area, int32_t p_other_shape, int32_t p_area_shape) {
+	Overlap& overlap = overlaps[p_other];
+	overlap.instance_id = p_instance_id;
+	overlap.is_area = p_is_area;
+	for (ShapeOverlap& pair : overlap.shapes) {
+		if (pair.other_shape == p_other_shape && pair.area_shape == p_area_shape) {
+			pair.count++;
+			return false;
+		}
+	}
+	overlap.shapes.push_back({p_other_shape, p_area_shape, 1});
+	return true;
+}
+
+bool Box3DAreaImpl3D::remove_overlap(const RID& p_other, int32_t p_other_shape, int32_t p_area_shape) {
+	Overlap* overlap = overlaps.getptr(p_other);
+	if (overlap == nullptr) {
 		return false;
 	}
-	(*count)--;
-	if (*count <= 0) {
-		overlaps.erase(p_other);
+	for (uint32_t i = 0; i < overlap->shapes.size(); i++) {
+		ShapeOverlap& pair = overlap->shapes[i];
+		if (pair.other_shape != p_other_shape || pair.area_shape != p_area_shape) {
+			continue;
+		}
+		pair.count--;
+		if (pair.count > 0) {
+			return false;
+		}
+		overlap->shapes.remove_at_unordered(i);
+		if (overlap->shapes.is_empty()) {
+			overlaps.erase(p_other);
+		}
 		return true;
 	}
 	return false;
