@@ -27,17 +27,14 @@ These are behavioral checks, not exact cross-engine trajectory comparisons.
 
 ## Animated platforms
 
-Transform-driven kinematic bodies with a state-sync callback, including
-`AnimatableBody3D`, retain the last animation target for the next physics step.
-Their linear/angular velocity lets grounded characters ride the platform;
-stopping an animation clears that velocity. Initial placement is immediate,
-and small translation/rotation targets remain effective below the mover API's
-sleep threshold. Explicit velocity setters select velocity-driven motion.
+Transform-driven kinematic bodies with a state-sync callback, including `AnimatableBody3D`, retain the last animation target for the next physics step.
+Their linear/angular velocity lets grounded characters ride the platform; stopping an animation clears that velocity.
+Initial placement is immediate, and small translation/rotation targets remain effective below the mover API's sleep threshold.
+Explicit velocity setters select velocity-driven motion.
 
 Characters apply their collision-tested transforms when Godot publishes them.
-The queued animation path must not delay explicitly synchronized character
-updates. The platform and character-pair regressions cover carry, stopping,
-small targets and visibility in either character update order.
+The queued animation path must not delay explicitly synchronized character updates.
+The platform and character-pair regressions cover carry, stopping, small targets and visibility in either character update order.
 
 These fixes address adapter behavior.
 They do not add dynamic concave bodies, concave query shapes or sensor visits by concave bodies; those remain separate Box3D restrictions.

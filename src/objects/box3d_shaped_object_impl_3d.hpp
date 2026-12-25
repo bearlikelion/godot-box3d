@@ -38,8 +38,7 @@ public:
 
 	void clear_shapes();
 
-	// Shared Shape3D resources own geometry buffers that Box3D fixtures may reference. Drop
-	// those fixtures before the data changes, then recreate every matching attachment.
+	// Fixtures may point into the shape's buffers, so drop them before set_data and rebuild after.
 	void shape_data_will_change(const Box3DShapeImpl3D* p_shape);
 
 	void shape_data_changed(const Box3DShapeImpl3D* p_shape);

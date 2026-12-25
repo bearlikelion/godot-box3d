@@ -33,8 +33,7 @@ void Box3DShapeImpl3D::notify_owners_shape_data_changed() {
 }
 
 void Box3DShapeImpl3D::remove_self() {
-	// Removing every attachment changes this map through remove_owner(), so iterate over a
-	// copy. A single owner may attach the same shared Shape3D more than once.
+	// Copy because remove_shape() edits this map through remove_owner().
 	const HashMap<Box3DShapedObjectImpl3D*, int32_t> owners_copy(owner_ref_counts);
 	for (const KeyValue<Box3DShapedObjectImpl3D*, int32_t>& entry : owners_copy) {
 		entry.key->remove_shape(this);

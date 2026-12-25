@@ -35,8 +35,7 @@ func _run() -> void:
 		for frame in 8:
 			left.velocity = Vector3(6, -0.5, 0)
 			right.velocity = Vector3(-6, -0.5, 0)
-			# Publish deferred Node3D notifications before checking the other body.
-			# This isolates server-side target queuing from scene notification timing.
+			# Publish each transform now so the second mover sees the first.
 			if reverse:
 				right.move_and_slide()
 				right.force_update_transform()

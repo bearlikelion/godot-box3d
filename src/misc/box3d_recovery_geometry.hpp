@@ -11,8 +11,7 @@ struct Box3DRecoveryContact {
 	float separation;
 };
 
-// A resource query has no live fixture. Build its convex geometry once per query,
-// then visit native target fixtures without modifying the physics world.
+// Contacts for a resource shape that has no live fixture.
 class Box3DContactQuery3D {
 public:
 	explicit Box3DContactQuery3D(const b3ShapeProxy& p_proxy);

@@ -10,13 +10,14 @@ How `CharacterBody3D` recovers from overlaps is covered separately in [Character
 
 ## Separation rays are query-only
 
-`SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`. It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.
+`SeparationRayShape3D` participates in direct shape queries and in `body_test_motion`, including `CharacterBody3D` floor snap and `slide_on_slope`.
+It does not create a Box3D fixture, so attaching one to a `RigidBody3D` or `Area3D` does not add ordinary contacts or monitoring events.
 
-This keeps the zero-width ray from changing body mass or generating regular collision response. Use it for character motion, which is its intended Godot use; use a finite convex shape when a simulated body or area needs contacts.
+This keeps the zero-width ray from changing body mass or generating regular collision response.
+Use it for character motion, which is its intended Godot use; use a finite convex shape when a simulated body or area needs contacts.
 
-An embedded ray endpoint still participates in overlap recovery when
-`collide_separation_ray` is false. That flag only gates the requested-motion
-cast for non-sliding rays; `slide_on_slope` rays also participate in casting.
+An embedded ray endpoint still participates in overlap recovery when `collide_separation_ray` is false.
+That flag only gates the requested-motion cast for non-sliding rays; `slide_on_slope` rays also participate in casting.
 
 ## `Area3D` does not detect trimesh or heightmap bodies
 
@@ -28,11 +29,15 @@ If you need a body to be detected by an area, give it a convex shape. A trimesh 
 
 ## Direct shape query contacts
 
-`collide_shape()` returns world-space query/target surface pairs for convex queries against primitives, trimeshes and heightmaps. Overlapping pairs encode the penetration vector; positive-distance contacts within the query margin use closest surface points.
+`collide_shape()` returns world-space query/target surface pairs for convex queries against primitives, trimeshes and heightmaps.
+Overlapping pairs encode the penetration vector; positive-distance contacts within the query margin use closest surface points.
 
-`get_rest_info()` checks the supplied pose and ignores motion. It selects the deepest contact, reports a target-surface point and normal, and includes angular velocity at that point. These queries honor result limits, masks and exclusions without changing live bodies.
+`get_rest_info()` checks the supplied pose and ignores motion.
+It selects the deepest contact, reports a target-surface point and normal, and includes angular velocity at that point.
+These queries honor result limits, masks and exclusions without changing live bodies.
 
-`intersect_shape()` and `cast_motion()` honor the supplied margin. Cast safe fractions back off by native linear slop and can differ from unsafe fractions.
+`intersect_shape()` and `cast_motion()` honor the supplied margin.
+Cast safe fractions back off by native linear slop and can differ from unsafe fractions.
 
 ## Shape queries need a convex query shape
 
