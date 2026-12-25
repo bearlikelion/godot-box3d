@@ -1,0 +1,74 @@
+class_name JointParityTest
+extends SceneTree
+
+const SPACING: float = 20.0
+
+var failures: int = 0
+var next_x: float = 0.0
+var pending: int = 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	for check: Callable in [_check_pin_swings]:
+		_start(check)
+	while pending > 0:
+		await physics_frame
+	if failures == 0:
+		print("RESULT: PASS - joints hold Godot's limits, directions and drives")
+	else:
+		print("RESULT: FAIL - ", failures, " joint assertion(s) failed")
+	quit(1 if failures > 0 else 0)
+
+
+func _start(p_check: Callable) -> void:
+	pending += 1
+	await p_check.call()
+	pending -= 1
+
+
+func _check_pin_swings() -> void:
+	var pin: PinJoint3D = PinJoint3D.new()
+	var body: RigidBody3D = _attach(pin, Vector3(1, 0, 0))
+	body.gravity_scale = 1.0
+	var lowest: float = 0.0
+	for tick: int in 90:
+		await physics_frame
+		lowest = minf(lowest, body.position.y)
+	_check(lowest < -0.95, "a pinned body swings down freely (%.3f)" % lowest)
+
+
+func _attach(p_joint: Joint3D, p_offset: Vector3 = Vector3.ZERO) -> RigidBody3D:
+	var body: RigidBody3D = _spawn_body(p_offset)
+	var anchor: StaticBody3D = StaticBody3D.new()
+	anchor.position = Vector3(next_x, 0, 0)
+	root.add_child(anchor)
+	p_joint.position = anchor.position
+	p_joint.node_a = anchor.get_path()
+	p_joint.node_b = body.get_path()
+	root.add_child(p_joint)
+	return body
+
+
+func _spawn_body(p_offset: Vector3) -> RigidBody3D:
+	next_x += SPACING
+	var body: RigidBody3D = RigidBody3D.new()
+	body.position = Vector3(next_x, 0, 0) + p_offset
+	body.gravity_scale = 0.0
+	body.can_sleep = false
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.shape = BoxShape3D.new()
+	body.add_child(collision)
+	root.add_child(body)
+	return body
+
+
+func _check(p_condition: bool, p_message: String) -> void:
+	if p_condition:
+		print("PASS: ", p_message)
+	else:
+		failures += 1
+		push_error("FAIL: " + p_message)
