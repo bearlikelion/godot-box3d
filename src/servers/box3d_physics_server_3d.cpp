@@ -583,11 +583,15 @@ double Box3DPhysicsServer3D::_body_get_collision_priority(const RID& p_body) con
 }
 
 void Box3DPhysicsServer3D::_body_set_user_flags(const RID& p_body, uint32_t p_flags) {
-	// Not used by Box3D.
+	Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_user_flags(p_flags);
 }
 
 uint32_t Box3DPhysicsServer3D::_body_get_user_flags(const RID& p_body) const {
-	return 0;
+	const Box3DBodyImpl3D* body = body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0);
+	return body->get_user_flags();
 }
 
 void Box3DPhysicsServer3D::_body_set_param(const RID& p_body, PhysicsServer3D::BodyParameter p_param, const Variant& p_value) {

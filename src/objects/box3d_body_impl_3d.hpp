@@ -182,6 +182,10 @@ public:
 
 	void set_max_contacts_reported(int32_t p_count) { max_contacts_reported = p_count; }
 
+	uint32_t get_user_flags() const { return user_flags; }
+
+	void set_user_flags(uint32_t p_flags) { user_flags = p_flags; }
+
 	// Bodies this one is excepted from colliding with, keyed by RID.
 	HashMap<RID, Box3DFilterJointImpl3D*>& get_collision_exceptions() { return collision_exceptions; }
 
@@ -262,6 +266,7 @@ private:
 	Variant force_integration_userdata;
 
 	int32_t max_contacts_reported = 0;
+	uint32_t user_flags = 0;
 
 	LocalVector<Box3DContactPoint3D> contacts;
 	// Reused every step so contact polling does not allocate in the physics loop.
